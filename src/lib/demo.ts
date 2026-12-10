@@ -19,3 +19,16 @@ export function nextSaturdayAfter(date: string): string {
   const days = (6 - weekday(parseDate(date)) + 7) % 7 || 7;
   return addDays(date, days);
 }
+
+/**
+ * Rezerwacje Anny do pokazania odwołania ze zwrotem (S8), liczone od dnia demo:
+ * - `partial`: jutro 07:00–08:00. Prezentacja wieczorem w dniu demo to ok. 10–14 h przed startem,
+ *   więc zwrot jest częściowy. Przed 8:00, bo w dni robocze od 8 do 15 obiekt należy do szkoły.
+ * - `full`: pojutrze 18:00–19:00, czyli ponad 24 h przed startem: zwrot 100%.
+ */
+export function demoCancelSlots(demoDay: string) {
+  return {
+    partial: { date: addDays(demoDay, 1), from: "07:00", to: "08:00" },
+    full: { date: addDays(demoDay, 2), from: "18:00", to: "19:00" },
+  };
+}
