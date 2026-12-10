@@ -35,7 +35,7 @@
   --color-key-edge: #24282c;
   --color-lcd: #c4cdb8; /* odblaskowy LCD */
   --color-lcd-ink: #1f2a1c;
-  --color-lcd-dim: #6f7a66;
+  --color-lcd-dim: #4b5544; /* 4.76:1 na LCD */
 
   --radius-control: 6px;
   --radius-panel: 8px;

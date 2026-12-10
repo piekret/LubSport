@@ -274,15 +274,15 @@ export default function OperatorConsole() {
                       const low = l.battery < LOW_BATTERY;
                       return (
                         <tr key={l.id} className="border-t border-line/70">
-                          <td className="py-2.5 pl-8 pr-4">{l.name}</td>
-                          <td className="px-4 py-2.5">
+                          <td className="py-2.5 pl-5 pr-2 sm:pl-8 sm:pr-4">{l.name}</td>
+                          <td className="px-2 py-2.5 sm:px-4">
                             <span className={`inline-flex items-center gap-2 ${low ? "font-semibold text-danger" : "text-ink-soft"}`}>
                               <BatteryIcon level={l.battery} />
                               {l.battery}%
                               {low && <span className="sr-only">(niska)</span>}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5">
+                          <td className="px-2 py-2.5 sm:px-4">
                             {online ? (
                               <span className="inline-flex items-center gap-1.5 text-ok"><Icon name="signal" />Online</span>
                             ) : (
@@ -290,7 +290,7 @@ export default function OperatorConsole() {
                             )}
                           </td>
                           <td className="hidden px-4 py-2.5 text-muted md:table-cell">{timeAgo(l.lastSyncAt, now)}</td>
-                          <td className="px-2 py-2.5 text-right">
+                          <td className="py-2.5 pl-1 pr-2 text-right sm:px-2">
                             <Link
                               href={`/lock/${l.id}`}
                               target="_blank"
@@ -360,7 +360,7 @@ export default function OperatorConsole() {
       <dialog
         ref={dialogRef}
         onClose={() => setDialog(null)}
-        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-[var(--radius-panel)] border border-line bg-surface p-0 text-ink backdrop:bg-ink/40"
+        className="m-auto w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-[var(--radius-panel)] border border-line bg-surface p-0 text-ink backdrop:bg-ink/40"
         aria-labelledby="code-title"
       >
         {dialog && (
