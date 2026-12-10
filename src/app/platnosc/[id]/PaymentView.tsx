@@ -2,6 +2,7 @@
 // Widok płatności. Stan rezerwacji zawsze z serwera (GET co 2 s), bo to serwer decyduje o wygaśnięciu.
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import Bilet from "@/components/Bilet";
 import { Icon } from "@/components/ui/Icon";
 import { parseDate } from "@/lib/slots";
 
@@ -166,8 +167,7 @@ export default function PaymentView({ id }: { id: string }) {
       )}
 
       {(r.status === "OPLACONA" || r.status === "ZAKONCZONA") && r.pin && (
-        // TODO(B): podmienić na <Bilet …/> z src/components/Bilet.tsx, gdy będzie gotowy (te same dane).
-        <TicketFallback
+        <Bilet
           pin={r.pin}
           facilityName={r.facility.name}
           date={r.date}
@@ -225,31 +225,5 @@ function BackLink({ facilityId }: { facilityId?: string }) {
     <Link className="btn btn-secondary self-start" href={facilityId ? `/obiekty/${facilityId}` : "/"}>
       {facilityId ? "Wybierz inny termin" : "Wróć na start"}
     </Link>
-  );
-}
-
-/** Tymczasowy bilet, dopóki B nie dostarczy komponentu Bilet. */
-function TicketFallback(p: {
-  pin: string;
-  facilityName: string;
-  date: string;
-  from: string;
-  to: string;
-  locks: string[];
-  finished: boolean;
-}) {
-  return (
-    <section className="panel anim-rise p-5 text-center" aria-label="Bilet">
-      <p className="flex items-center justify-center gap-2 text-sm font-semibold text-ok">
-        <Icon name="check" />
-        {p.finished ? "Rezerwacja zakończona" : "Opłacono. Twój kod wejścia"}
-      </p>
-      <p className="mt-3 font-mono text-5xl font-semibold tracking-[0.2em]">{p.pin}</p>
-      <p className="mt-3 text-sm">
-        {p.facilityName} · {formatDate(p.date)}, {p.from}–{p.to}
-      </p>
-      <p className="mt-1 text-sm text-muted">Otwiera: {p.locks.join(", ")}</p>
-      <p className="mt-3 text-xs text-muted">Kod działa tylko w tym terminie, także gdy zamek nie ma zasięgu.</p>
-    </section>
   );
 }
