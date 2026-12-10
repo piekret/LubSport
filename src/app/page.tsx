@@ -1,16 +1,17 @@
-// Strona startowa: dla jury (czym jest LubSport, w 20 sekund) i logowanie personelu szkoły i MOSiR. Właściciel: B.
-// Mieszkaniec rezerwuje w aplikacji na telefonie; strona jest panelem dla szkoły, MOSiR i trenerów.
+// Strona startowa: dla jury (czym jest LubSport, w 20 sekund), wejście mieszkańca i logowanie personelu. Właściciel: B.
+// Mieszkaniec rezerwuje w aplikacji na telefonie albo na stronie (/konto, /obiekty); personel ma tu swoje panele.
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { quickLoginEnabled } from "@/auth";
 import { FacilityPlan } from "@/components/FacilityPlan";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import ResidentEntry from "./ResidentEntry";
 import StaffLogin from "./StaffLogin";
 import { Logo } from "@/components/Logo";
 
 // To naprawdę sekwencja (rezerwacja → płatność → wejście), stąd numery.
 const KROKI = [
-  { tytul: "Rezerwujesz w aplikacji", opis: "Wolne godziny orlików, sal i basenów po lekcjach." },
+  { tytul: "Rezerwujesz", opis: "W telefonie albo na stronie: wolne godziny orlików, sal i basenów po lekcjach." },
   { tytul: "Płacisz i dostajesz kod", opis: "Sześć cyfr, ważne tylko w Twoim terminie." },
   { tytul: "Wchodzisz kodem", opis: "Zamek sprawdza kod sam, nawet bez zasięgu." },
 ];
@@ -44,10 +45,10 @@ export default function Start() {
             <Icon name="user" size={19} />
           </span>
           <div>
-            <p className="font-semibold">Aplikacja mieszkańca jest na telefonie</p>
+            <p className="font-semibold">Mieszkaniec: w telefonie albo w przeglądarce</p>
             <p className="mt-0.5 text-sm text-ink-soft">
-              Rezerwacja, płatność i bilet z kodem są w aplikacji mobilnej LubSport. Na prezentacji pokazujemy ją na
-              telefonie, a zamek na iPadzie.
+              Rezerwacja, płatność i bilet z kodem są w aplikacji mobilnej LubSport i na tej stronie, na tym samym
+              koncie. Na prezentacji pokazujemy aplikację na telefonie, a zamek na iPadzie.
             </p>
           </div>
         </div>
@@ -66,7 +67,7 @@ export default function Start() {
           ))}
         </ol>
 
-        <h2 className="mt-10 text-base font-semibold">Ta strona jest dla szkoły i MOSiR</h2>
+        <h2 className="mt-10 text-base font-semibold">Panele dla szkoły i MOSiR</h2>
         <ul className="mt-3 flex flex-col gap-3">
           {PANELE.map((p) => (
             <li key={p.kto} className="flex items-start gap-3">
@@ -79,9 +80,12 @@ export default function Start() {
         </ul>
       </section>
 
-      <Suspense fallback={<StaffLogin quickLogin={false} />}>
-        <LoginAtRequestTime />
-      </Suspense>
+      <div className="flex flex-col gap-4">
+        <ResidentEntry />
+        <Suspense fallback={<StaffLogin quickLogin={false} />}>
+          <LoginAtRequestTime />
+        </Suspense>
+      </div>
     </main>
   );
 }
