@@ -1,8 +1,9 @@
 // POST /api/orders/:id/pay (płatność udawana) → wszystkie terminy zamówienia OPLACONA, każdy z własnym PIN-em.
 // Wszystko albo nic: jeśli któryś termin wygasł albo nie czeka na płatność, nic nie zostaje opłacone.
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { generatePin } from "@/lib/codes";
 import { writeTransaction } from "@/lib/db";
+import { notifyPaidOrder } from "@/lib/notify";
 import { getOrderView, parseOrderId } from "@/lib/order-view";
 import { expireOverdue } from "@/lib/reservations";
 import { RES } from "@/lib/status";
@@ -45,5 +46,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/orders/[id
     throw e;
   }
 
+  // Mail z PIN-ami po odpowiedzi: błąd albo wolny Resend nie psuje płatności (notify łapie i loguje).
+  after(() => notifyPaidOrder(id));
   return Response.json(await getOrderView(id));
 }
