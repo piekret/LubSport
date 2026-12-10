@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { normalizeEmail } from "@/lib/account";
 import { createSession, issueVerifyCode, publicAccount, verifyPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { authLimiter, tooManyAttempts } from "@/lib/rate-limit";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
@@ -13,12 +14,19 @@ export async function POST(request: Request) {
   const email = normalizeEmail(body?.email);
   const password = typeof body?.password === "string" ? body.password : "";
   if (!email || !password) return error("Podaj e-mail i hasło", 400);
+  // Max 5 nieudanych prób na adres w 10 min (wspólny licznik z logowaniem na stronie, src/auth.ts).
+  // Udane logowanie się nie liczy, więc personel nie zablokuje się, logując się kilka razy na próbach demo.
+  const key = `login:${email}`;
+  const limit = authLimiter.check(key);
+  if (!limit.ok) return tooManyAttempts(limit.retryAfterSec);
 
   const account = await db.account.findUnique({ where: { email } });
   if (!account || !(await verifyPassword(password, account.passwordHash))) {
+    authLimiter.hit(key);
     return error("Nieprawidłowy e-mail lub hasło", 401);
   }
   if (!account.verifiedAt) {
+    authLimiter.hit(key); // wysyła nowy kod mailem
     try {
       await issueVerifyCode(account.id, email);
     } catch (e) {
