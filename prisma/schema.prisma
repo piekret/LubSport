@@ -1,0 +1,95 @@
+// Model danych z docs/KROK_PO_KROKU.md (sekcja 1.2).
+// Statusy trzymamy jako String (SQLite w Prisma nie lubi enumów).
+// Godziny jako "HH:MM", daty jako "YYYY-MM-DD": bez problemów ze strefami czasowymi.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Obiekt: basen, orlik, sala
+model Facility {
+  id           String        @id // np. "orlik-husarska"
+  name         String
+  type         String // "orlik" | "sala" | "basen"
+  school       String
+  secret       String // sekret do HMAC (w produkcji wgrywany przy montażu)
+  pricePerHour Int // w złotych
+  locks        Lock[]
+  blocks       SchoolBlock[]
+  reservations Reservation[]
+  series       Series[]
+}
+
+/// Zamek na ścieżce dostępu
+model Lock {
+  id         String    @id // np. "orlik-husarska-brama"
+  name       String // "Brama", "Zaplecze sanitarne", "Szatnia"
+  facilityId String
+  facility   Facility  @relation(fields: [facilityId], references: [id])
+  battery    Int       @default(100)
+  lastSyncAt DateTime?
+}
+
+/// Czas szkoły: lekcje, remonty, dni otwarte
+model SchoolBlock {
+  id         Int      @id @default(autoincrement())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id])
+  weekday    Int? // 1=pon … 7=nd, dla bloków cotygodniowych
+  date       String? // "2026-12-19", dla jednorazowych (np. dzień otwarty)
+  from       String // "08:00"
+  to         String // "15:00"
+  reason     String // "Lekcje", "Dzień otwarty", "Remont"
+}
+
+model Reservation {
+  id         Int      @id @default(autoincrement())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id])
+  userName   String
+  date       String // "2026-12-15"
+  from       String // "19:00"
+  to         String // "20:00"
+  price      Int
+  status     String // OCZEKUJE | OPLACONA | WYGASLA | ANULOWANA | ZAKONCZONA
+  expiresAt  DateTime
+  pin        String? // powstaje DOPIERO po płatności
+  createdAt  DateTime @default(now())
+}
+
+/// Klub na semestr: kod cykliczny
+model Series {
+  id         Int      @id @default(autoincrement())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id])
+  clubName   String
+  weekdays   String // "2,4" = wtorek i czwartek
+  from       String
+  to         String
+  validFrom  String
+  validTo    String
+  pin        String
+}
+
+/// Log: otwarcia, błędne próby, bateria
+model Event {
+  id     Int      @id @default(autoincrement())
+  lockId String
+  type   String // OTWARCIE | ODMOWA | BLOKADA | BATERIA
+  detail String
+  at     DateTime
+}
+
+model Alert {
+  id        Int      @id @default(autoincrement())
+  lockId    String
+  kind      String // ZGADYWANIE_KODU | NISKA_BATERIA
+  message   String
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}

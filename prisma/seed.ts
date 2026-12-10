@@ -1,0 +1,114 @@
+// Dane testowe (docs/KROK_PO_KROKU.md, Faza 2, zadanie D).
+// Uruchamiane przez `npx prisma db seed` i `npm run reset-demo`.
+import { randomBytes } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { generatePin, toDate } from "../src/lib/codes";
+
+const db = new PrismaClient();
+
+const secret = () => randomBytes(16).toString("hex");
+
+const facilities = [
+  { id: "basen-1", name: "Basen", type: "basen", school: "Szkoła Podstawowa A", pricePerHour: 25 },
+  { id: "orlik-husarska", name: "Orlik przy Husarskiej", type: "orlik", school: "Szkoła Podstawowa B", pricePerHour: 80 },
+  { id: "orlik-2", name: "Orlik 2", type: "orlik", school: "Szkoła Podstawowa C", pricePerHour: 80 },
+  { id: "sala-1", name: "Sala gimnastyczna 1", type: "sala", school: "Szkoła Podstawowa D", pricePerHour: 100 },
+  { id: "sala-2", name: "Sala gimnastyczna 2", type: "sala", school: "Szkoła Podstawowa E", pricePerHour: 100 },
+];
+
+// Ścieżki dostępu: jeden PIN otwiera wszystkie zamki swojego obiektu.
+const lockNames: Record<string, string[]> = {
+  orlik: ["Brama", "Zaplecze sanitarne"],
+  sala: ["Wejście", "Szatnia", "Sala"],
+  basen: ["Kołowrót", "Szafka"],
+};
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/\s+/g, "-");
+
+// Stały PIN trenera, żeby był znany na demo (wpiszcie go do README).
+const COACH_PIN = "246810";
+
+async function main() {
+  await db.alert.deleteMany();
+  await db.event.deleteMany();
+  await db.series.deleteMany();
+  await db.reservation.deleteMany();
+  await db.schoolBlock.deleteMany();
+  await db.lock.deleteMany();
+  await db.facility.deleteMany();
+
+  for (const f of facilities) {
+    await db.facility.create({ data: { ...f, secret: secret() } });
+
+    for (const name of lockNames[f.type]) {
+      const id = `${f.id}-${slug(name)}`;
+      // Bateria orlik-2-brama = 35, żeby na demo zejść suwakiem do 18% (S7).
+      await db.lock.create({ data: { id, name, facilityId: f.id, battery: id === "orlik-2-brama" ? 35 : 100 } });
+    }
+
+    // Lekcje: pn–pt 08:00–15:00 dla wszystkich obiektów.
+    for (let wd = 1; wd <= 5; wd++) {
+      await db.schoolBlock.create({ data: { facilityId: f.id, weekday: wd, from: "08:00", to: "15:00", reason: "Lekcje" } });
+    }
+  }
+
+  // SKS: środa 15:00–16:30 na sala-1.
+  await db.schoolBlock.create({ data: { facilityId: "sala-1", weekday: 3, from: "15:00", to: "16:30", reason: "SKS" } });
+
+  // Seria klubowa: KS Siatkarz, wt i czw 18:00–19:30 (S4).
+  await db.series.create({
+    data: {
+      facilityId: "sala-1",
+      clubName: "KS Siatkarz",
+      weekdays: "2,4",
+      from: "18:00",
+      to: "19:30",
+      validFrom: "2026-09-01",
+      validTo: "2027-01-31",
+      pin: COACH_PIN,
+    },
+  });
+
+  // Kilka zakończonych rezerwacji z ostatnich dni (do panelu operatora).
+  const past = [
+    { facilityId: "orlik-husarska", daysAgo: 1, from: "18:00", to: "19:00", userName: "Anna" },
+    { facilityId: "orlik-husarska", daysAgo: 2, from: "19:00", to: "21:00", userName: "Piotr" },
+    { facilityId: "basen-1", daysAgo: 1, from: "17:00", to: "18:00", userName: "Kasia" },
+    { facilityId: "sala-2", daysAgo: 3, from: "20:00", to: "21:00", userName: "Tomek" },
+  ];
+  for (const r of past) {
+    const f = await db.facility.findUniqueOrThrow({ where: { id: r.facilityId } });
+    const day = new Date();
+    day.setDate(day.getDate() - r.daysAgo);
+    const date = toDate(day);
+    const hours = Number(r.to.slice(0, 2)) - Number(r.from.slice(0, 2));
+    await db.reservation.create({
+      data: {
+        facilityId: f.id,
+        userName: r.userName,
+        date,
+        from: r.from,
+        to: r.to,
+        price: f.pricePerHour * hours,
+        status: "ZAKONCZONA",
+        expiresAt: day,
+        pin: generatePin(f.secret, f.id, date, r.from, r.to, "jednorazowy"),
+      },
+    });
+  }
+
+  const [nF, nL, nB] = await Promise.all([db.facility.count(), db.lock.count(), db.schoolBlock.count()]);
+  console.log(`Seed OK: ${nF} obiektów, ${nL} zamków, ${nB} blokad, PIN trenera KS Siatkarz: ${COACH_PIN}`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => db.$disconnect());

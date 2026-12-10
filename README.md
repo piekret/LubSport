@@ -1,0 +1,36 @@
+# Sezam (LubSport)
+
+Rezerwacja szkolnych obiektów sportowych po lekcjach z wejściem na 6-cyfrowy PIN, który kłódka sprawdza **bez internetu**.
+Projekt na hackathon „Sport po dzwonku” (MOSiR Lublin × Techni Schools).
+
+> README jest do uzupełnienia (właściciel: D): opis problemu, decyzje projektowe, dane testowe. Plan: [docs/KROK_PO_KROKU.md](docs/KROK_PO_KROKU.md).
+
+## Uruchomienie
+
+Wymagany Node.js 20+.
+
+```bash
+npm install
+cp .env.example .env
+npm run db:migrate      # tworzy bazę SQLite i ładuje dane testowe
+npm run dev             # http://localhost:3000
+```
+
+Z tabletu (symulator kłódki): `npm run dev:lan`, potem na tablecie `http://<IP-laptopa>:3000/lock/orlik-husarska-brama`.
+Laptop i tablet muszą być w tej samej sieci (w razie problemów: hotspot z telefonu).
+
+## Komendy
+
+| Komenda | Co robi |
+|---|---|
+| `npm run dev` / `npm run dev:lan` | serwer deweloperski (lokalnie / w sieci LAN) |
+| `npm test` | testy (Vitest) |
+| `npm run reset-demo` | czyści bazę i ładuje dane testowe od nowa |
+| `npm run db:studio` | podgląd bazy |
+| `npm run build` | build produkcyjny |
+
+## Dane testowe
+
+- Obiekty: `basen-1`, `orlik-husarska`, `orlik-2`, `sala-1`, `sala-2`; lekcje pn–pt 08:00–15:00, SKS śr 15:00–16:30 na `sala-1`.
+- PIN trenera KS Siatkarz (`sala-1`, wt i czw 18:00–19:30): `246810`.
+- Niska bateria na demo: `orlik-2-brama` (35%).
