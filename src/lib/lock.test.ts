@@ -3,6 +3,7 @@ import { generatePin } from "./codes";
 import {
   LOCKOUT_MS,
   applySync,
+  confirmAck,
   initialLockState,
   parseSyncRequest,
   setBattery,
@@ -22,6 +23,7 @@ const sync: SyncResponse = {
   schoolBlocks: [{ weekday: 2, from: "08:00", to: "15:00" }],
   series: [],
   revoked: [],
+  issuedAt: "2026-12-15T13:55:00.000Z",
 };
 const configured = (): LockState => applySync(initialLockState("orlik-husarska-brama"), sync, [], 0);
 const pin = generatePin(SECRET, "orlik-husarska", "2026-12-15", "19:00", "20:00", "jednorazowy");
@@ -94,6 +96,18 @@ describe("lock", () => {
     s = applySync(s, sync, sentIds);
     expect(s.queue.map((e) => e.type)).toEqual(["ODMOWA"]);
     expect(s.battery).toBe(35);
+  });
+
+  it("po sync czeka na potwierdzenie issuedAt; issuedAt nie trafia do konfiguracji", () => {
+    const s = configured();
+    expect(s.ackPending).toBe(sync.issuedAt);
+    expect(s.config).not.toHaveProperty("issuedAt");
+    expect(confirmAck(s, sync.issuedAt).ackPending).toBeNull();
+  });
+
+  it("potwierdzenie starszego sync nie kasuje nowszego oczekującego", () => {
+    const newer = applySync(configured(), { ...sync, issuedAt: "2026-12-15T13:58:00.000Z" }, []);
+    expect(confirmAck(newer, sync.issuedAt).ackPending).toBe("2026-12-15T13:58:00.000Z");
   });
 
   it("parseSyncRequest odrzuca błędne dane", () => {
