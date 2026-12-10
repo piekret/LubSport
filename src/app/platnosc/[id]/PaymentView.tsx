@@ -202,7 +202,14 @@ export default function PaymentView({ id }: { id: string }) {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-8">
-      <p className="text-[17px] font-semibold">LubSport</p>
+      <div className="flex items-center justify-between">
+        <Link href="/" className="text-[17px] font-semibold" aria-label="LubSport, strona startowa">
+          LubSport
+        </Link>
+        <Link href="/" className="btn btn-quiet -mr-3">
+          Zmień rolę
+        </Link>
+      </div>
       {children}
     </main>
   );

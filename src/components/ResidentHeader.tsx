@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useUserName } from "@/lib/use-browser-state";
 
 export default function ResidentHeader({
-  home = "/obiekty",
+  home = "/",
 }: {
   home?: string;
 }) {
@@ -26,7 +26,7 @@ export default function ResidentHeader({
           {name && (
             <Link href="/moje" className="btn btn-quiet" aria-label="Moje rezerwacje">
               <Icon name="ticket" size={16} />
-              {/* Na telefonie sama ikona, żeby pasek zmieścił się z imieniem i „Zmień”. */}
+              {/* Na telefonie sama ikona, żeby pasek zmieścił się z imieniem i zmianą roli. */}
               <span className="hidden sm:inline">Moje rezerwacje</span>
             </Link>
           )}
@@ -37,7 +37,15 @@ export default function ResidentHeader({
             </span>
           )}
           <Link href="/" className="btn btn-quiet">
-            {name ? "Zmień" : "Zaloguj się"}
+            {name ? (
+              <>
+                {/* Na telefonie krócej, żeby pasek się zmieścił. */}
+                <span className="sm:hidden">Zmień</span>
+                <span className="hidden sm:inline">Zmień rolę</span>
+              </>
+            ) : (
+              "Zaloguj się"
+            )}
           </Link>
         </div>
       </div>

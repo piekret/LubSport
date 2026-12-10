@@ -2,6 +2,7 @@
 // Symulator kłódki. Właściciel: C.
 // Cała weryfikacja PIN-u dzieje się TUTAJ, w przeglądarce (verifyPin z src/lib/codes.ts),
 // więc przy wyłączonym „Zasięgu” kłódka dalej otwiera. Serwer jest potrzebny tylko do synchronizacji.
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BatteryIcon, Icon } from "@/components/ui/Icon";
 import { findPinWindow, toDate, toHHMM } from "@/lib/codes";
@@ -663,6 +664,13 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
           : "flex min-h-screen flex-col items-center gap-8 px-4 py-6 sm:py-10 lg:flex-row lg:items-start lg:justify-center lg:gap-12"
       }
     >
+      {/* Powrót na start: poza obudową kłódki, żeby nie udawał części urządzenia. W kiosku go nie ma. */}
+      {!kiosk && (
+        <Link href="/" className="btn btn-quiet self-start lg:fixed lg:top-4 lg:left-4">
+          Strona startowa
+        </Link>
+      )}
+
       {/* ——— Urządzenie ——— */}
       <section
         aria-label={`Kłódka: ${state.config?.facilityName ?? lockId}, ${state.config?.lockName ?? ""}`}

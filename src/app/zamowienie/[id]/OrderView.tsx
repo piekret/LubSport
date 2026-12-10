@@ -1,7 +1,7 @@
 "use client";
 // Widok zamówienia. Stan zawsze z serwera (GET co 2 s), bo to serwer decyduje o wygaśnięciu.
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Bilet from "@/components/Bilet";
 import { FacilityPlan, facilityTheme, typeLabelFor } from "@/components/FacilityPlan";
 import ResidentHeader from "@/components/ResidentHeader";
@@ -48,6 +48,28 @@ export default function OrderView({ id }: { id: string }) {
   const [now, setNow] = useState(() => Date.now());
   // Pełny czas na płatność (do paska): pierwsza zmierzona wartość „ile zostało”.
   const [totalMs, setTotalMs] = useState<number | null>(null);
+  // Czy to klient kliknął „Porzuć” (wtedy inny tekst niż przy wygaśnięciu czasu).
+  const [abandoned, setAbandoned] = useState(false);
+
+  // Wyjście ze strony bez zapłaty (Zmień rolę, logo, Wstecz, zamknięcie karty) porzuca zamówienie,
+  // żeby terminy od razu wróciły do puli, a nie dopiero po upływie czasu na płatność.
+  // Ref, bo sprzątanie efektu widzi tylko stan z chwili, gdy efekt powstał.
+  const statusRef = useRef<Order["status"] | null>(null);
+  useEffect(() => {
+    statusRef.current = order?.status ?? null;
+  }, [order?.status]);
+  useEffect(() => {
+    const porzuc = () => {
+      if (statusRef.current !== "OCZEKUJE") return;
+      statusRef.current = null;
+      fetch(`/api/orders/${id}/abandon`, { method: "POST", keepalive: true }).catch(() => {});
+    };
+    window.addEventListener("pagehide", porzuc);
+    return () => {
+      window.removeEventListener("pagehide", porzuc);
+      porzuc();
+    };
+  }, [id]);
 
   const load = useCallback(async () => {
     try {
@@ -85,10 +107,15 @@ export default function OrderView({ id }: { id: string }) {
   async function act(action: "pay" | "abandon") {
     setBusy(true);
     setError(null);
+    // W trakcie płacenia nie porzucamy zamówienia przy wyjściu ze strony.
+    if (action === "pay") statusRef.current = null;
     try {
       const res = await fetch(`/api/orders/${id}/${action}`, { method: "POST" });
       const body = await res.json();
-      if (res.ok) setOrder(body);
+      if (res.ok) {
+        setOrder(body);
+        if (action === "abandon") setAbandoned(true);
+      }
       else {
         setError(body.error ?? "Coś poszło nie tak. Odśwież stronę.");
         await load();
@@ -248,9 +275,15 @@ export default function OrderView({ id }: { id: string }) {
 
       {order.status === "WYGASLA" && (
         <>
-          <Notice tone="neutral" title="Zamówienie wygasło, terminy wróciły do puli">
-            Zamówienie nie zostało opłacone, więc nie powstał żaden kod. Możesz wybrać terminy jeszcze raz.
-          </Notice>
+          {abandoned ? (
+            <Notice tone="neutral" title="Zamówienie porzucone, terminy wróciły do puli">
+              Zamówienie zostało porzucone przed zapłatą, więc nie powstał żaden kod. Terminy są znowu wolne.
+            </Notice>
+          ) : (
+            <Notice tone="neutral" title="Zamówienie wygasło, terminy wróciły do puli">
+              Zamówienie nie zostało opłacone, więc nie powstał żaden kod. Możesz wybrać terminy jeszcze raz.
+            </Notice>
+          )}
           <Link className="btn btn-secondary self-start" href={`/obiekty/${order.facility.id}`}>
             <Icon name="arrowLeft" size={16} />
             Wybierz terminy

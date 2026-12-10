@@ -141,6 +141,19 @@ export default function WeekGrid({ id }: { id: string }) {
     zalogujSie?: boolean;
   } | null>(null);
 
+  // Next trzyma ukryte strony w pamięci (np. po „Wstecz” z płatności). Przy ukryciu zdejmujemy
+  // blokadę przycisku, inaczej po powrocie zostaje „Rezerwuję…” i nic nie da się kliknąć.
+  useEffect(() => () => setWysylanie(false), []);
+
+  // Co 15 s pobieramy tydzień od nowa, żeby zwolnione terminy (porzucone, wygasłe) robiły się wolne
+  // bez odświeżania strony. Gdy karta jest w tle, nie odpytujemy serwera.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!document.hidden) setOdswiezenie((n) => n + 1);
+    }, 15_000);
+    return () => clearInterval(t);
+  }, []);
+
   // Nazwa, typ i cena obiektu: z listy obiektów (endpoint tygodnia ich nie zwraca).
   useEffect(() => {
     fetch("/api/facilities")
