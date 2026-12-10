@@ -14,6 +14,7 @@ import Credentials from "next-auth/providers/credentials";
 import { normalizeEmail } from "@/lib/account";
 import { verifyPassword } from "@/lib/password";
 import { db } from "@/lib/db";
+import { emailVerificationRequired } from "@/lib/mail";
 import { authLimiter } from "@/lib/rate-limit";
 import { demoAccountFor, displayName, isRole, ROLE, type Role } from "@/lib/roles";
 
@@ -65,10 +66,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // Ten sam limit co POST /api/auth/login: 5 nieudanych prób na adres w 10 min, potem odmowa.
         const key = `login:${email}`;
         if (!authLimiter.check(key).ok) return null;
-        const account = await db.account.findUnique({ where: { email } });
-        if (!account || !account.verifiedAt || !(await verifyPassword(password, account.passwordHash))) {
+        let account = await db.account.findUnique({ where: { email } });
+        if (!account || !(await verifyPassword(password, account.passwordHash))) {
           authLimiter.hit(key);
           return null;
+        }
+        if (!account.verifiedAt) {
+          // Konto czeka na kod z maila. Bez potwierdzania maili (src/lib/mail.ts) potwierdzamy je tutaj.
+          if (emailVerificationRequired()) {
+            authLimiter.hit(key);
+            return null;
+          }
+          account = await db.account.update({ where: { id: account.id }, data: { verifiedAt: new Date() } });
         }
         return toUser(account);
       },

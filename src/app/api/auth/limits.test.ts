@@ -34,6 +34,8 @@ const post = (fn: (r: Request) => Promise<Response>, body: object) =>
   fn(new Request("http://localhost/api/auth", { method: "POST", body: JSON.stringify(body) }));
 
 beforeEach(() => {
+  // Te testy dotyczą ścieżki z kodem z maila (src/lib/mail.ts, emailVerificationRequired).
+  vi.stubEnv("EMAIL_VERIFICATION", "on");
   accounts.clear();
   issueVerifyCode.mockClear();
 });

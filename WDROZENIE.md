@@ -71,6 +71,7 @@ DATABASE_URL="file:/home/<użytkownik>/data/lubsport/lubsport.db"   # ścieżka 
 EXPIRY_SECONDS=900          # 15 min na płatność (na demo: 60)
 RESEND_API_KEY=             # ← wpisuje właściciel
 MAIL_FROM="LubSport <noreply@<zweryfikowana-domena>>"
+EMAIL_VERIFICATION=         # off = konto mieszkańca aktywne od razu, bez kodu z maila; puste = kod tylko z RESEND_API_KEY
 DEMO_DATE=                  # puste = dziś (seed)
 
 # Logowanie na stronie (Auth.js), patrz sekcja 11
@@ -79,6 +80,10 @@ AUTH_TRUST_HOST=true        # aplikacja stoi za nginx/Caddy
 DEMO_PASSWORD=              # ← wpisuje właściciel; hasło kont dyrektor@/operator@/trener@/anna@lubsport.test
 DEMO_QUICK_LOGIN=           # 1 tylko na czas prezentacji; puste = brak przycisków logowania bez hasła
 ```
+
+**Maile a zakładanie kont.** Kod potwierdzający dociera tylko z `RESEND_API_KEY` i `MAIL_FROM` z domeny zweryfikowanej w Resend.
+Z samym `onboarding@resend.dev` Resend wysyła wyłącznie na adres właściciela konta Resend, więc nikt inny nie dokończy rejestracji.
+W takim wypadku (albo bez klucza) ustaw `EMAIL_VERIFICATION=off`: konto jest aktywne od razu, a maile z PIN-ami po prostu nie wychodzą.
 
 `DEMO_PASSWORD` puste oznacza `lubsport-demo`, a to hasło jest w publicznym repo. Na serwerze z publicznym adresem
 właściciel **musi** wpisać własne. Przy `DEMO_QUICK_LOGIN=1` każdy, kto zna adres, wejdzie do paneli jednym kliknięciem:
