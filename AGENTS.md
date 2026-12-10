@@ -61,14 +61,19 @@ src/app/api/locks/…                      C
 src/app/api/operator/…                   D
 src/app/page.tsx                         B („Zaloguj jako…”)
 src/app/obiekty/[id]/page.tsx            B (siatka tygodnia)
-src/app/platnosc/[id]/page.tsx           B (mock płatności + bilet)
+src/app/platnosc/[id]/page.tsx           A (mock płatności, odliczanie, odpytywanie)
+src/components/Bilet.tsx                 B (bilet z PIN-em, używa go A)
+src/app/trener/page.tsx                  B
 src/app/dyrektor/page.tsx                B
 src/app/lock/[id]/page.tsx               C (symulator kłódki)
-src/app/operator/page.tsx                D
+src/app/operator/page.tsx                C (ekran; dane z API D)
 README.md                                D
 ```
 
-Role: **A** backend rdzenia · **B** frontend mieszkańca i dyrektora · **C** kody i kłódka · **D** operator, README, pitch.
+Role (szczegóły i kolejność zadań: [docs/PODZIAL_ZADAN.md](docs/PODZIAL_ZADAN.md)):
+**A** backend + przepływ rezerwacji · **B** proste ekrany (mniejsze doświadczenie) · **C** kody, kłódka, ekran operatora · **D** alerty, API operatora, README, pitch.
+
+**Gdy pomagasz osobie B** (mniejsze doświadczenie w programowaniu): rób jeden ekran naraz, w najprostszym możliwym kodzie (zwykły `useState` / `useEffect` / `fetch`, bez dodatkowych bibliotek i abstrakcji), krótko tłumacz, co i dlaczego zmieniasz, i nie ruszaj logiki biznesowej ani endpointów. To pliki A, C i D.
 Zmieniaj pliki tylko w zakresie zadania, o które poproszono. **Kontrakt endpointów** (tabela 1.3 w planie) zmieniamy tylko po uzgodnieniu z zespołem. Jeśli zadanie tego wymaga, powiedz to wprost, zamiast po cichu zmieniać kształt odpowiedzi.
 
 ## Zasady domenowe (nie łamać)

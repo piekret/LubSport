@@ -146,7 +146,8 @@ Gdy dokumenty się różnią, obowiązuje kolejność: **kod w repo → [KROK_PO
 PLAN.md to wcześniejsza wersja koncepcji. Te miejsca są w nim nieaktualne:
 - endpoint płatności to `POST /api/reservations/:id/pay` i `/abandon` (nie `/api/payments/...`);
 - wygasanie jest „leniwe”, bez joba co minutę;
-- okna kodów mają krok 15 min, nie 30.
+- okna kodów mają krok 15 min, nie 30;
+- podział ról się zmienił: obowiązuje [PODZIAL_ZADAN.md](PODZIAL_ZADAN.md) (B ma prostsze zadania i nie występuje na pitchu, D koduje alerty i API operatora oraz prowadzi pitch, strona płatności jest u A, ekran operatora u C).
 
 ## 9. Słowniczek (PL → w kodzie)
 

@@ -5,7 +5,9 @@
 >
 > **Stan repo:** Faza 2 dla A i C jest już zrobiona (projekt Next.js, Prisma 6 + SQLite, schemat z 1.2, migracja `init`, `src/lib/db.ts`, `src/lib/codes.ts` z testami, seed z danymi D). Zostało: wszystko od Fazy 2 B/D dalej.
 
-**Role:** **A** backend rdzenia · **B** frontend mieszkańca i dyrektora · **C** kody i kłódka · **D** operator, README, pitch
+**Role:** **A** backend + przepływ rezerwacji (z płatnością) · **B** proste ekrany (mniejsze doświadczenie, bez pitchu) · **C** kody, kłódka, ekran operatora · **D** alerty, API operatora, README, pitch
+
+> **Kto co robi i w jakiej kolejności: obowiązuje [PODZIAL_ZADAN.md](PODZIAL_ZADAN.md).** Ten plik opisuje fazy i szczegóły techniczne; przydziały poniżej są z nim zgodne.
 
 **Najważniejsza zasada:** w 10. godzinie scenariusze S1 (rezerwacja → płatność → PIN) i S2 (porzucona płatność) muszą działać od początku do końca. Wszystko inne jest dodatkiem.
 
@@ -61,6 +63,9 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
 | `GET /api/operator/alerts` | nierozwiązane alerty | D |
 | `POST /api/operator/service-code` `{facilityId}` | `{pin, validUntil}` | D |
+| `POST /api/operator/alerts/:id/resolve` | alert z `resolved: true` | D |
+| `POST /api/operator/simulate-error` `{facilityId}` | `{pin}`: kod na godziny lekcji, tylko do demo | D |
+| `GET /api/series?club=…` | seria trenera (PIN, dni, godziny, ważność) | A |
 
 ### 1.4 Struktura projektu i kto jest właścicielem plików
 ```
@@ -74,10 +79,12 @@ LubSport/
 ├── src/app/api/operator/…                ← D
 ├── src/app/page.tsx                      ← B (zaloguj jako…)
 ├── src/app/obiekty/[id]/page.tsx         ← B (siatka tygodnia)
-├── src/app/platnosc/[id]/page.tsx        ← B (mock płatności + bilet)
+├── src/app/platnosc/[id]/page.tsx        ← A (mock płatności, odliczanie, odpytywanie)
+├── src/components/Bilet.tsx              ← B (bilet z PIN-em, używa go A)
+├── src/app/trener/page.tsx               ← B
 ├── src/app/dyrektor/page.tsx             ← B
 ├── src/app/lock/[id]/page.tsx            ← C (symulator kłódki)
-├── src/app/operator/page.tsx             ← D
+├── src/app/operator/page.tsx             ← C (ekran; dane z API D)
 └── README.md                             ← D
 ```
 Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze na czacie.
@@ -126,11 +133,14 @@ Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze 
 
 **Gotowe, gdy:** przez `curl`/Thunder Client da się zrobić rezerwację, opłacić ją i dostać PIN, a nieopłacona po 60 s ma status `WYGASLA`.
 
+### A: strona płatności (godz. 8–10)
+- [ ] **Strona płatności:** nazwa obiektu, termin, cena, **odliczanie** do `expiresAt`, przyciski „Zapłać” i „Porzuć”. Co 2 s odpytuje `GET /api/reservations/:id`; gdy status `WYGASLA`, pokazuje „Rezerwacja wygasła, slot wrócił do puli”.
+- [ ] Po zapłacie pokazuje komponent `Bilet` od B.
+
 ### B: ekrany rezerwacji
 - [ ] Lista obiektów → siatka tygodnia z API A (pod koniec fazy).
 - [ ] Klik w zielony slot → `POST /api/reservations` → przejście na `/platnosc/:id`.
-- [ ] **Strona płatności:** nazwa obiektu, termin, cena, **odliczanie** do `expiresAt`, przyciski „Zapłać” i „Porzuć”. Co 2 s odpytuje `GET /api/reservations/:id`; gdy status `WYGASLA`, pokazuje „Rezerwacja wygasła, slot wrócił do puli”.
-- [ ] Po zapłacie **bilet**: duży PIN, obiekt, data, godziny, lista zamków na ścieżce („Brama, Zaplecze sanitarne”).
+- [ ] Komponent **`Bilet`**: duży PIN, obiekt, data, godziny, lista zamków na ścieżce („Brama, Zaplecze sanitarne”).
 
 **Gotowe, gdy:** cały S1 i S2 można przeklikać w przeglądarce.
 
@@ -141,14 +151,13 @@ Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze 
 - [ ] Stan kłódki w `localStorage` (opis w **Załączniku B**).
 - [ ] Na razie sekret i plan szkoły wpisane na sztywno, a sync dochodzi w fazie 4.
 
-### D: panel operatora, wersja 1 + alerty
-- [ ] `/operator`: tabela zamków (obiekt, zamek, bateria z kolorem < 20% na czerwono, ostatnia synchronizacja, bieżąca rezerwacja).
-- [ ] Lista alertów odświeżana co 3 s, przycisk „Rozwiązane”.
-- [ ] `alerts.ts`: `processEvents(lockId, events, battery)` zapisuje zdarzenia i tworzy alert przy `BLOKADA` (5 błędów) i przy `battery < 20` (tylko jeden otwarty alert baterii na zamek).
+### D: alerty + API operatora
+- [ ] `alerts.ts`: `processEvents(lockId, events, battery)` zapisuje zdarzenia i tworzy alert przy `BLOKADA` (5 błędów) i przy `battery < 20` (tylko jeden otwarty alert baterii na zamek). Testy w `alerts.test.ts`.
+- [ ] `GET /api/operator/overview` (obiekty, zamki, baterie, ostatnia synchronizacja, bieżące rezerwacje), `GET /api/operator/alerts`, `POST /api/operator/alerts/:id/resolve`.
 
 ### ✅ Godzina 10: punkt kontrolny (wszyscy, 15 min)
 - Pełne przeklikanie S1 i S2 na jednym laptopie.
-- **Jeśli nie działa:** B i D pomagają A, a funkcje fazy 5 lecą do kosza (patrz „Plan cięć”).
+- **Jeśli nie działa:** C i D pomagają A, a funkcje fazy 5 lecą do kosza (patrz „Plan cięć”).
 
 ---
 
@@ -168,12 +177,11 @@ Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze 
 - [ ] PIN serii: losowe 6 cyfr, **unikalne** w obrębie obiektu.
 
 ### B
-- [ ] Ekran trenera: „Twój kod: 123456, wt i czw 18:00–19:30, do 31.01”.
-- [ ] Panel dyrektora: lista blokad obiektu + formularz dodania blokady (data, od, do, powód).
+- [ ] Ekran trenera: „Twój kod: 246810, wt i czw 18:00–19:30, do 31.01” (najpierw na sztywno, potem z API A).
 
 ### D
-- [ ] Przycisk „Wydaj kod serwisowy” → `service-code` → `generatePin(…, "serwis")` dla bieżącego 15-minutowego okna. Wynik w okienku z dużym PIN-em i „ważny do 19:45”.
-- [ ] Przycisk **„Symulacja błędu serwera”**: generuje kod jednorazowy na godziny lekcji z pominięciem walidacji. Służy wyłącznie do pokazania na demo, że kłódka i tak go odrzuci („Trwają lekcje”).
+- [ ] `POST /api/operator/service-code` → `generatePin(…, "serwis")` dla bieżącego 15-minutowego okna; zwraca `{pin, validUntil}`.
+- [ ] `POST /api/operator/simulate-error` (**„Symulacja błędu serwera”**): generuje kod jednorazowy na godziny lekcji z pominięciem walidacji. Służy wyłącznie do pokazania na demo, że kłódka i tak go odrzuci („Trwają lekcje”).
 - [ ] Zaczyna README (sekcja „Uruchomienie” i „Dane testowe”).
 
 ---
@@ -182,6 +190,8 @@ Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze 
 
 - [ ] **C:** kod cykliczny w kłódce: PIN z listy `series` działa tylko w dni z `weekdays` i w godzinach `from–to` (S4).
 - [ ] **C:** suwak baterii w symulatorze (0–100), wartość idzie przy sync (S7).
+- [ ] **C:** ekran `/operator`: tabela zamków (bateria < 20% na czerwono, ostatnia synchronizacja, bieżąca rezerwacja), alerty odświeżane co 3 s z przyciskiem „Rozwiązane”, przyciski „Wydaj kod serwisowy” i „Symulacja błędu serwera” (endpointy D).
+- [ ] **B:** panel dyrektora: lista blokad obiektu + formularz dodania blokady (data, od, do, powód).
 - [ ] **D:** sprawdzenie end-to-end: 5 złych PIN-ów → alert w panelu w ciągu ~3 s (S6); bateria 18% → alert „Niska bateria: wymienić w ciągu 48h, zabrać baterie CR123A” (S7).
 - [ ] **A:** `POST /api/school-blocks` anuluje kolidujące rezerwacje (`ANULOWANA`) i zwraca je w odpowiedzi; PIN trafia do `revoked` (S3).
 - [ ] **B:** po dodaniu blokady dyrektor widzi „Anulowano 2 rezerwacje” z listą.
@@ -226,13 +236,13 @@ Od teraz żadnych nowych funkcji. Tylko poprawki błędów, README, slajdy i pr�
 
 | # | Kto | Co pokazujemy | Co mówimy |
 |---|---|---|---|
-| 1 | B | Anna rezerwuje Orlik przy Husarskiej, wt 19:00–20:00, płaci, dostaje PIN | „Bez dzwonienia do szkoły, 30 sekund.” |
+| 1 | A | Anna rezerwuje Orlik przy Husarskiej, wt 19:00–20:00, płaci, dostaje PIN | „Bez dzwonienia do szkoły, 30 sekund.” |
 | 2 | C | Tablet: zegar wt 19:05, **Zasięg OFF**, wpisuje PIN, zielono | „Kłódka nie pytała serwera. Sama sprawdziła kod.” |
 | 3 | C | Ten sam PIN na zamku sali, odmowa | „Kod otwiera tylko swoją ścieżkę, nie całą szkołę.” |
-| 4 | D | „Symulacja błędu serwera”: kod na wtorek 10:00, kłódka odmawia: „Trwają lekcje” | „Nawet gdy system się pomyli, lekcje są chronione w samym zamku.” |
-| 5 | B | Druga rezerwacja bez płatności → po 60 s „wygasła”, slot zielony | „Nieopłacona rezerwacja nigdy nie dostała kodu.” |
-| 6 | C → D | 5 złych PIN-ów → alert w panelu; bateria 18% → alert i zadanie | „Dyspozytor widzi wszystko na jednym ekranie.” |
-| 7 | D | Kod serwisowy 15 min → otwiera | „Plan B bez jechania z kluczem.” |
+| 4 | A | „Symulacja błędu serwera”: kod na wtorek 10:00, kłódka odmawia: „Trwają lekcje” | „Nawet gdy system się pomyli, lekcje są chronione w samym zamku.” |
+| 5 | A | Druga rezerwacja bez płatności → po 60 s „wygasła”, slot zielony | „Nieopłacona rezerwacja nigdy nie dostała kodu.” |
+| 6 | C | 5 złych PIN-ów → alert w panelu; bateria 18% → alert i zadanie | „Dyspozytor widzi wszystko na jednym ekranie.” |
+| 7 | A → C | Kod serwisowy 15 min → otwiera | „Plan B bez jechania z kluczem.” |
 | 8 | C | Kod trenera: wt 18:30 otwiera, śr 18:30 nie | „Klub ma jeden kod na cały semestr, tylko w swoich godzinach.” |
 
 ---
