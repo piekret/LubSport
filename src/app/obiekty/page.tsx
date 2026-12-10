@@ -1,7 +1,8 @@
 "use client";
-// Lista obiektów: /obiekty. Właściciel: B (wygląd: C).
+// Obiekty: /obiekty. Mapa z cenami (FacilitiesMap), a pod nią lista dla tych, którzy wolą listę. Właściciel: B (wygląd: C).
 
 import Link from "next/link";
+import FacilitiesMap from "./FacilitiesMap";
 import { useEffect, useState } from "react";
 import {
   FACILITY_TYPES,
@@ -22,6 +23,8 @@ type Obiekt = {
   type: string; // "orlik" | "sala" | "basen"
   school: string;
   pricePerHour: number;
+  lat: number | null;
+  lng: number | null;
   locks: { id: string; name: string }[];
 };
 
@@ -72,6 +75,10 @@ export default function ListaObiektow() {
   );
   const widoczne =
     filtr === "wszystkie" ? obiekty : obiekty.filter((o) => o.type === filtr);
+  // Pinezka biała, gdy obiekt nie ma w tym tygodniu wolnego terminu (null = brak).
+  const wolneNaMapie = wolne
+    ? Object.fromEntries(Object.entries(wolne.poObiekcie).map(([id, s]) => [id, s !== null]))
+    : null;
 
   return (
     <>
@@ -82,7 +89,7 @@ export default function ListaObiektow() {
         </h1>
         <p className="mt-2 max-w-xl text-[17px] text-ink-soft">
           Szkolne boiska, sale i basen, kiedy uczniowie już wyszli. Wybierz
-          godziny, zapłać w telefonie i wejdź kodem.
+          obiekt na mapie albo z listy, zarezerwuj godziny i wejdź kodem.
         </p>
 
         {typy.length > 1 && (
@@ -109,6 +116,8 @@ export default function ListaObiektow() {
             ))}
           </div>
         )}
+
+        {!blad && <FacilitiesMap obiekty={widoczne} wolne={wolneNaMapie} />}
 
         {ladowanie && (
           <div className="mt-6 grid gap-3" aria-hidden>
