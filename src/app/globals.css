@@ -37,11 +37,12 @@
   --color-pool: #1b5d8c; /* basen: woda */
   --color-pool-bg: #e1edf5;
 
-  /* Panel placówki (dyrektor): granat urzędowy. Biały tekst na civic: 11:1. */
-  --color-civic: #1d3b5c;
-  --color-civic-strong: #142b44;
-  --color-civic-bg: #e8eef5;
-  --color-civic-line: #b7c7d9;
+  /* Panel placówki (dyrektor): zieleń szkolnej tablicy, tło jak ściana korytarza. Biały na board: 11,6:1. */
+  --color-board: #1f3d33;
+  --color-board-strong: #142a23;
+  --color-board-bg: #e3ece7;
+  --color-board-line: #a9c2b5;
+  --color-corridor: #e9eeeb;
 
   /* Urządzenie (kłódka) */
   --color-housing: #2b2f34;
@@ -109,12 +110,12 @@
   .btn-primary:hover:not(:disabled) {
     background: var(--color-ink-soft);
   }
-  .btn-civic {
-    background: var(--color-civic);
+  .btn-board {
+    background: var(--color-board);
     color: #fff;
   }
-  .btn-civic:hover:not(:disabled) {
-    background: var(--color-civic-strong);
+  .btn-board:hover:not(:disabled) {
+    background: var(--color-board-strong);
   }
   .btn-danger {
     background: var(--color-danger);
@@ -186,6 +187,16 @@
     font-size: 0.875rem;
     color: var(--color-ink);
   }
+}
+
+/* Kreskowanie godzin lekcyjnych w planie dyrektora: jak skreślone okienka w planie lekcji. */
+.hatch {
+  background-color: var(--color-subtle);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--color-line-strong) 70%, transparent) 5px 6px
+  );
 }
 
 /* Ruch tylko w odpowiedzi na zdarzenie */

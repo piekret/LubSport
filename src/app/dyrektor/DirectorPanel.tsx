@@ -1,10 +1,10 @@
 "use client";
-// Panel placówki (S3): dyrektor blokuje obiekt na wydarzenie szkolne albo zdejmuje blokadę.
-// Dzień z kalendarza, godziny z listy, powód. Przed zapisem widać, czyje rezerwacje zostaną odwołane.
+// Panel placówki (S3). Tydzień obiektu jako plan lekcji; dyrektor zaznacza w nim godziny i blokuje je
+// na wydarzenie szkolne albo klika wydarzenie, żeby je odblokować. Rezerwacje w zablokowanym czasie są odwoływane.
 // Dane: GET /api/facilities, GET/POST /api/school-blocks, DELETE /api/school-blocks/:id, GET /api/facilities/:id/week.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { toDate, toMin, weekday } from "@/lib/codes";
+import { toDate, toMin } from "@/lib/codes";
 import {
   alreadyBlocked,
   busyInRange,
@@ -13,19 +13,18 @@ import {
   nextSaturday,
   pickHours,
   upcomingEvents,
-  weeklyPlan,
+  weekStartOf,
   type Block,
 } from "@/lib/director";
 import { plural } from "@/lib/operator";
-import { overlaps, type Slot } from "@/lib/slots";
-import DayHours from "./DayHours";
+import { addDays, type Slot } from "@/lib/slots";
 import DirectorHeader from "./DirectorHeader";
 import MonthCalendar from "./MonthCalendar";
+import Timetable, { type Selection } from "./Timetable";
 
 interface Facility {
   id: string;
   name: string;
-  type: string;
   school: string;
   locks: { id: string; name: string }[];
 }
@@ -46,116 +45,68 @@ type Notice =
 const DEMO_FACILITY = "orlik-husarska";
 const REASONS = ["Dzień otwarty", "Zawody szkolne", "Remont", "Egzamin"];
 
-function longDate(date: string): string {
-  return new Date(date + "T12:00").toLocaleDateString("pl-PL", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
+const fmt = (date: string, opts: Intl.DateTimeFormatOptions) =>
+  new Date(date + "T12:00").toLocaleDateString("pl-PL", opts);
+const dayLong = (date: string) => {
+  const s = fmt(date, { weekday: "long", day: "numeric", month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
-function Step({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-civic text-sm font-semibold text-white">
-        {n}
-      </span>
-      <div>
-        <h3 className="text-[17px] leading-7 font-semibold">{title}</h3>
-        {children && <p className="mt-0.5 text-sm text-muted">{children}</p>}
-      </div>
-    </div>
-  );
-}
-
-function ErrorNote({ text }: { text: string }) {
-  return (
-    <p
-      role="alert"
-      className="flex items-start gap-3 rounded-[var(--radius-panel)] border border-danger/30 bg-danger-bg px-5 py-4 text-danger"
-    >
-      <Icon name="alert" size={18} className="mt-0.5 shrink-0" />
-      {text}
-    </p>
-  );
-}
-
-function BlockedNotice({ block, cancelled }: { block: Block; cancelled: Cancelled[] }) {
-  return (
-    <div role="status" className="anim-rise rounded-[var(--radius-panel)] border border-civic-line bg-civic-bg px-6 py-5">
-      <p className="flex items-start gap-3 text-[17px] font-semibold text-civic">
-        <Icon name="check" size={20} className="mt-0.5 shrink-0" />
-        Zablokowano: {longDate(block.date!)}, {block.from}–{block.to}
-      </p>
-      <p className="mt-1 pl-8 text-ink-soft">
-        {cancelled.length === 0
-          ? "Żadna rezerwacja nie kolidowała z wydarzeniem."
-          : `Odwołano ${cancelled.length} ${plural(cancelled.length, "rezerwację", "rezerwacje", "rezerwacji")}. Mieszkańcy zobaczą to w aplikacji, opłacone wracają jako zwrot, a ich kody przestaną otwierać zamek po najbliższej synchronizacji.`}
-      </p>
-      {cancelled.length > 0 && (
-        <ul className="mt-4 divide-y divide-line rounded-[var(--radius-control)] border border-line bg-surface sm:ml-8">
-          {cancelled.map((c) => (
-            <li key={c.id} className="flex items-center gap-4 px-4 py-3 text-sm">
-              <Icon name="user" size={16} className="shrink-0 text-muted" />
-              <span className="min-w-0 flex-1 truncate font-medium">{c.userName}</span>
-              <span className="font-mono">
-                {c.from}–{c.to}
-              </span>
-              <span className="w-24 text-right text-muted">zwrot {c.price} zł</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function UnblockedNotice({ block }: { block: Block }) {
-  return (
-    <div role="status" className="anim-rise rounded-[var(--radius-panel)] border border-civic-line bg-civic-bg px-6 py-5">
-      <p className="flex items-start gap-3 text-[17px] font-semibold text-civic">
-        <Icon name="unlock" size={20} className="mt-0.5 shrink-0" />
-        Odblokowano: {longDate(block.date!)}, {block.from}–{block.to}
-      </p>
-      <p className="mt-1 pl-8 text-ink-soft">
-        Termin jest znów dostępny do rezerwacji. Zamki dostaną nowy plan przy najbliższej synchronizacji.
-      </p>
-    </div>
-  );
+function weekTitle(start: string): { range: string; year: string } {
+  const end = addDays(start, 6);
+  const sameMonth = start.slice(5, 7) === end.slice(5, 7);
+  const range = sameMonth
+    ? `${Number(start.slice(8))}–${fmt(end, { day: "numeric", month: "long" })}`
+    : `${fmt(start, { day: "numeric", month: "long" })} – ${fmt(end, { day: "numeric", month: "long" })}`;
+  return { range, year: end.slice(0, 4) };
 }
 
 export default function DirectorPanel() {
   const [now] = useState(() => new Date());
   const today = toDate(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
   const [facilities, setFacilities] = useState<Facility[] | null>(null);
   const [facilityId, setFacilityId] = useState(DEMO_FACILITY);
-  const [blocks, setBlocks] = useState<{ key: string; list: Block[] } | null>(null);
   const [version, setVersion] = useState(0);
+  const [weekStart, setWeekStart] = useState(() =>
+    weekStartOf(toDate(nextSaturday(now))),
+  );
+  const [activeDay, setActiveDay] = useState(() => toDate(nextSaturday(now)));
   const [month, setMonth] = useState(() => {
     const d = nextSaturday(now);
     return { year: d.getFullYear(), month: d.getMonth() };
   });
-  const [date, setDate] = useState(() => toDate(nextSaturday(now)));
-  const [range, setRange] = useState<{ from: string; to: string; anchor: string | null } | null>({
-    from: "09:00",
-    to: "14:00",
-    anchor: null,
-  });
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selectedBlockId, setSelectedBlockId] = useState<number | null>(null);
   const [reason, setReason] = useState("Dzień otwarty");
-  const [monthSlots, setMonthSlots] = useState<{ key: string; booked: Record<string, number> } | null>(null);
-  const [daySlots, setDaySlots] = useState<{ key: string; slots: Slot[] } | null>(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<{ where: "top" | "form" | "events"; text: string } | null>(null);
+  const [blocks, setBlocks] = useState<{ key: string; list: Block[] } | null>(
+    null,
+  );
+  const [week, setWeek] = useState<{
+    key: string;
+    byDay: Record<string, Slot[]>;
+  } | null>(null);
+  const [monthBooked, setMonthBooked] = useState<{
+    key: string;
+    booked: Record<string, number>;
+  } | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
+  const [confirmUnblock, setConfirmUnblock] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
-  const [removing, setRemoving] = useState<number | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetch("/api/facilities")
       .then((r) => r.json())
-      .then((list: Facility[]) => setFacilities([...list].sort((a, b) => a.school.localeCompare(b.school, "pl"))))
-      .catch(() => setError({ where: "top", text: "Nie udało się pobrać listy placówek. Odśwież stronę." }));
+      .then((list: Facility[]) =>
+        setFacilities(
+          [...list].sort((a, b) => a.school.localeCompare(b.school, "pl")),
+        ),
+      )
+      .catch(() =>
+        setError("Nie udało się pobrać listy placówek. Odśwież stronę."),
+      );
   }, []);
 
   const blocksKey = `${facilityId}|${version}`;
@@ -170,171 +121,227 @@ export default function DirectorPanel() {
     };
   }, [facilityId, blocksKey]);
 
-  // Rezerwacje w widocznym miesiącu: jedno zapytanie o tydzień na każdy wiersz kalendarza (tylko przyszłe).
+  const weekKey = `${facilityId}|${weekStart}|${version}`;
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/facilities/${facilityId}/week?start=${weekStart}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<Slot[]>) : []))
+      .then((slots) => {
+        const byDay: Record<string, Slot[]> = {};
+        for (const s of slots) (byDay[s.date] ??= []).push(s);
+        if (live) setWeek({ key: weekKey, byDay });
+      })
+      .catch(() => live && setWeek({ key: weekKey, byDay: {} }));
+    return () => {
+      live = false;
+    };
+  }, [facilityId, weekStart, weekKey]);
+
+  // Kropki w małym kalendarzu: rezerwacje w widocznym miesiącu (tylko przyszłe tygodnie).
   const monthKey = `${facilityId}|${month.year}-${month.month}|${version}`;
   useEffect(() => {
     let live = true;
-    const weeks = monthGrid(month.year, month.month).filter((w) => w[6] >= today);
+    const rows = monthGrid(month.year, month.month).filter(
+      (w) => w[6] >= today,
+    );
     Promise.all(
-      weeks.map((w) =>
-        fetch(`/api/facilities/${facilityId}/week?start=${w[0]}`, { cache: "no-store" }).then((r) =>
-          r.ok ? (r.json() as Promise<Slot[]>) : [],
-        ),
+      rows.map((w) =>
+        fetch(`/api/facilities/${facilityId}/week?start=${w[0]}`, {
+          cache: "no-store",
+        }).then((r) => (r.ok ? (r.json() as Promise<Slot[]>) : [])),
       ),
     )
       .then((all) => {
         const slots = all.flat();
         const booked: Record<string, number> = {};
-        for (const d of new Set(slots.map((s) => s.date))) booked[d] = daySummary(slots, d).booked;
-        if (live) setMonthSlots({ key: monthKey, booked });
+        for (const d of new Set(slots.map((s) => s.date)))
+          booked[d] = daySummary(slots, d).booked;
+        if (live) setMonthBooked({ key: monthKey, booked });
       })
-      .catch(() => live && setMonthSlots({ key: monthKey, booked: {} }));
+      .catch(() => live && setMonthBooked({ key: monthKey, booked: {} }));
     return () => {
       live = false;
     };
   }, [facilityId, month, monthKey, today]);
 
-  const dayKey = `${facilityId}|${date}|${version}`;
-  useEffect(() => {
-    let live = true;
-    fetch(`/api/facilities/${facilityId}/week?start=${date}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((slots: Slot[]) => live && setDaySlots({ key: dayKey, slots: slots.filter((s) => s.date === date) }))
-      .catch(() => live && setDaySlots({ key: dayKey, slots: [] }));
-    return () => {
-      live = false;
-    };
-  }, [facilityId, date, dayKey]);
-
   const facility = facilities?.find((f) => f.id === facilityId) ?? null;
   const list = blocks?.key === blocksKey ? blocks.list : null;
   const events = list ? upcomingEvents(list, today) : null;
-  const plan = list ? weeklyPlan(list) : null;
-  const eventsByDate = new Map((events ?? []).map((b) => [b.date!, b.reason]));
-  const slots = daySlots?.key === dayKey ? daySlots.slots : null;
-  const booked = monthSlots?.key === monthKey ? monthSlots.booked : null;
+  const byDay = week?.key === weekKey ? week.byDay : null;
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const title = weekTitle(weekStart);
+  const selectedBlock = list?.find((b) => b.id === selectedBlockId) ?? null;
 
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const isPastHour = (hour: string) => date === today && toMin(hour) + 60 <= nowMin;
-  const schoolLabel = (s: Slot) => {
-    const all = list ?? [];
-    const event = all.find((b) => b.date === date && overlaps(b.from, b.to, s.from, s.to));
-    const weekly = all.find((b) => b.weekday === weekday(new Date(date + "T12:00")) && overlaps(b.from, b.to, s.from, s.to));
-    return (event ?? weekly)?.reason ?? "Szkoła";
-  };
+  const daySlots = selection && byDay ? (byDay[selection.date] ?? []) : null;
+  const blocked = !!(
+    selection &&
+    daySlots &&
+    alreadyBlocked(daySlots, selection.date, selection.from, selection.to)
+  );
+  const busy =
+    selection && daySlots
+      ? busyInRange(daySlots, selection.date, selection.from, selection.to)
+      : null;
+  const hoursCount = selection
+    ? (toMin(selection.to) - toMin(selection.from)) / 60
+    : 0;
 
-  const chosen = range && range.anchor === null ? range : null;
-  const blocked = !!(chosen && slots && alreadyBlocked(slots, date, chosen.from, chosen.to));
-  const busy = chosen && slots ? busyInRange(slots, date, chosen.from, chosen.to) : null;
-  const hoursCount = range ? (toMin(range.to) - toMin(range.from)) / 60 : 0;
-
-  function reset() {
+  function clearAction() {
     setError(null);
-    setConfirmId(null);
-  }
-
-  function chooseFacility(id: string) {
-    setFacilityId(id);
     setNotice(null);
-    reset();
+    setConfirmUnblock(false);
   }
 
-  function chooseDate(d: string) {
-    setDate(d);
-    setRange(null);
-    setNotice(null);
-    reset();
+  function showWeek(start: string, day?: string) {
+    setWeekStart(start);
+    setActiveDay(
+      day ?? (start <= today && today <= addDays(start, 6) ? today : start),
+    );
+    const mid = new Date(addDays(start, 3) + "T12:00");
+    setMonth({ year: mid.getFullYear(), month: mid.getMonth() });
   }
 
-  function changeMonth(delta: number) {
-    setMonth((m) => {
-      const d = new Date(m.year, m.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
+  function pickHour(date: string, hour: string) {
+    clearAction();
+    setSelectedBlockId(null);
+    setActiveDay(date);
+    const next =
+      selection && selection.date === date
+        ? pickHours(selection, hour)
+        : pickHours(null, hour);
+    setSelection({ date, ...next });
+    // Na telefonie karta jest pod planem: po wybraniu końca pokaż ją.
+    if (
+      next.anchor === null &&
+      window.matchMedia("(max-width: 1023px)").matches
+    ) {
+      setTimeout(
+        () =>
+          cardRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          }),
+        50,
+      );
+    }
   }
 
-  function showInCalendar(d: string) {
-    const [y, m] = d.split("-").map(Number);
-    setMonth({ year: y, month: m - 1 });
-    chooseDate(d);
-    document.getElementById("zablokuj")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function pickBlock(b: Block) {
+    clearAction();
+    setSelection(null);
+    setSelectedBlockId(b.id);
+    if (b.date) showWeek(weekStartOf(b.date), b.date);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      setTimeout(
+        () =>
+          cardRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          }),
+        50,
+      );
+    }
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const r = range && range.anchor !== null ? { ...range, anchor: null } : range;
-    if (!r || blocked || sending) return;
-    setRange(r);
-    setSending(true);
-    reset();
+    if (!selection || blocked || busyAction) return;
+    setBusyAction(true);
+    setError(null);
     try {
       const res = await fetch("/api/school-blocks", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ facilityId, date, from: r.from, to: r.to, reason: reason.trim() || "Wydarzenie szkolne" }),
+        body: JSON.stringify({
+          facilityId,
+          date: selection.date,
+          from: selection.from,
+          to: selection.to,
+          reason: reason.trim() || "Wydarzenie szkolne",
+        }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setError({ where: "form", text: data?.error ?? "Nie udało się zapisać blokady. Spróbuj jeszcze raz." });
+        setError(
+          data?.error ?? "Nie udało się zapisać blokady. Spróbuj jeszcze raz.",
+        );
         return;
       }
-      setNotice({ kind: "blocked", block: data.block, cancelled: data.cancelled });
+      setNotice({
+        kind: "blocked",
+        block: data.block,
+        cancelled: data.cancelled,
+      });
+      setSelection(null);
+      setSelectedBlockId(data.block.id);
       setVersion((v) => v + 1);
     } catch {
-      setError({ where: "form", text: "Brak połączenia z serwerem. Spróbuj jeszcze raz." });
+      setError("Brak połączenia z serwerem. Spróbuj jeszcze raz.");
     } finally {
-      setSending(false);
+      setBusyAction(false);
     }
   }
 
   async function unblock(b: Block) {
-    setRemoving(b.id);
+    setBusyAction(true);
     setError(null);
     try {
-      const res = await fetch("/api/school-blocks/" + b.id, { method: "DELETE" });
+      const res = await fetch("/api/school-blocks/" + b.id, {
+        method: "DELETE",
+      });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setError({ where: "events", text: data?.error ?? "Nie udało się odblokować terminu." });
+        setError(data?.error ?? "Nie udało się odblokować terminu.");
         return;
       }
       setNotice({ kind: "unblocked", block: b });
-      setConfirmId(null);
+      setSelectedBlockId(null);
+      setConfirmUnblock(false);
       setVersion((v) => v + 1);
     } catch {
-      setError({ where: "events", text: "Brak połączenia z serwerem. Spróbuj jeszcze raz." });
+      setError("Brak połączenia z serwerem. Spróbuj jeszcze raz.");
     } finally {
-      setRemoving(null);
+      setBusyAction(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
+    <div className="flex min-h-screen flex-col bg-corridor">
       <DirectorHeader />
 
       {/* Placówka */}
       <div className="border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-9 sm:px-8 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h1 className="text-[30px] leading-tight font-bold tracking-tight sm:text-[34px]">
+        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-5 px-5 py-7 sm:px-8 md:flex-row md:items-end md:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-[26px] leading-tight font-bold tracking-tight sm:text-[30px]">
               {facility?.school ?? " "}
             </h1>
-            <dl className="mt-4 grid gap-x-10 gap-y-2 text-[15px] sm:grid-cols-[auto_auto]">
-              <div className="flex gap-2">
-                <dt className="text-muted">Obiekt:</dt>
-                <dd className="font-medium">{facility?.name ?? "…"}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="text-muted">Zamki:</dt>
-                <dd className="font-medium">{facility ? facility.locks.map((l) => l.name).join(", ") : "…"}</dd>
-              </div>
-            </dl>
+            <p className="mt-1.5 text-[15px] text-muted">
+              {facility ? (
+                <>
+                  <span className="font-medium text-ink">{facility.name}</span>.
+                  Zamki: {facility.locks.map((l) => l.name).join(", ")}.
+                </>
+              ) : (
+                " "
+              )}
+            </p>
           </div>
-          <label className="flex flex-col gap-1.5 md:w-72">
-            <span className="text-sm font-medium">Placówka (wersja demonstracyjna)</span>
+          <label className="flex flex-col gap-1.5 md:w-64">
+            <span className="text-[13px] text-muted">
+              Placówka (wersja demonstracyjna)
+            </span>
             <select
-              className="field h-11"
+              className="field h-10"
               value={facilityId}
-              onChange={(e) => chooseFacility(e.target.value)}
+              onChange={(e) => {
+                setFacilityId(e.target.value);
+                setSelection(null);
+                setSelectedBlockId(null);
+                clearAction();
+              }}
               disabled={!facilities}
             >
               {(facilities ?? []).map((f) => (
@@ -347,304 +354,421 @@ export default function DirectorPanel() {
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-12 px-5 py-10 sm:px-8">
-        {error?.where === "top" && <ErrorNote text={error.text} />}
-
-        {/* Nowa blokada */}
-        <section id="zablokuj" aria-labelledby="zablokuj-tytul" className="scroll-mt-6">
-          <h2 id="zablokuj-tytul" className="text-2xl font-bold tracking-tight">
-            Zablokuj termin
-          </h2>
-          <p className="mt-2 max-w-2xl text-muted">
-            Szkoła ma pierwszeństwo. Rezerwacje mieszkańców w wybranym czasie zostaną odwołane, a zamek nie wpuści nikogo
-            poza obsługą.
-          </p>
-
-          <form onSubmit={submit} className="panel mt-6">
-            <div className="grid gap-10 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
-              <div className="space-y-5">
-                <Step n={1} title="Wybierz dzień" />
-                <MonthCalendar
-                  year={month.year}
-                  month={month.month}
-                  today={today}
-                  selected={date}
-                  events={eventsByDate}
-                  booked={booked}
-                  onMonth={changeMonth}
-                  onSelect={chooseDate}
-                />
-              </div>
-
-              <div className="space-y-5">
-                <Step n={2} title="Zaznacz godziny">
-                  Kliknij godzinę początku, potem godzinę końca.
-                </Step>
-                <p className="text-[15px] font-semibold first-letter:uppercase">{longDate(date)}</p>
-                <DayHours
-                  slots={slots}
-                  range={range}
-                  schoolLabel={schoolLabel}
-                  isPastHour={isPastHour}
-                  onPick={(h) => {
-                    setRange((r) => pickHours(r, h));
-                    setNotice(null);
-                    reset();
-                  }}
-                />
+      <main className="mx-auto grid w-full max-w-[1240px] flex-1 gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:py-10">
+        {/* Plan tygodnia */}
+        <section aria-labelledby="tydzien" className="min-w-0">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <h2
+              id="tydzien"
+              className="text-[30px] leading-none font-bold tracking-tight sm:text-[40px]"
+            >
+              {title.range}{" "}
+              <span className="font-normal text-muted">{title.year}</span>
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-secondary h-10"
+                onClick={() => showWeek(weekStartOf(today))}
+                disabled={weekStart === weekStartOf(today)}
+              >
+                Ten tydzień
+              </button>
+              <div className="flex">
+                <button
+                  type="button"
+                  className="btn btn-secondary size-10 rounded-r-none px-0"
+                  onClick={() => showWeek(addDays(weekStart, -7))}
+                  disabled={weekStart <= weekStartOf(today)}
+                  aria-label="Poprzedni tydzień"
+                >
+                  <Icon name="chevronLeft" size={18} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary -ml-px size-10 rounded-l-none px-0"
+                  onClick={() => showWeek(addDays(weekStart, 7))}
+                  aria-label="Następny tydzień"
+                >
+                  <Icon name="chevronRight" size={18} />
+                </button>
               </div>
             </div>
+          </div>
 
-            <div className="border-t border-line bg-subtle/60 p-6 sm:p-8">
-              <Step n={3} title="Podaj powód i zatwierdź" />
-              <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
-                <div className="space-y-3">
-                  <label htmlFor="powod" className="block text-sm font-medium">
-                    Powód blokady
-                  </label>
-                  <input
-                    id="powod"
-                    className="field h-11 w-full text-[15px]"
-                    value={reason}
-                    maxLength={60}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="np. Dzień otwarty"
+          <div className="mt-5 mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink-soft">
+            <span className="flex items-center gap-2">
+              <span
+                className="hatch size-4 rounded-[3px] border border-line-strong"
+                aria-hidden
+              />
+              Lekcje
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="size-4 rounded-[3px] bg-board" aria-hidden />
+              Wydarzenie szkoły
+            </span>
+            <span className="flex items-center gap-2">
+              <span
+                className="size-4 rounded-[3px] border border-warn/40 border-l-[3px] border-l-warn bg-warn-bg"
+                aria-hidden
+              />
+              Rezerwacja mieszkańca
+            </span>
+            <span className="ml-auto hidden text-muted xl:inline">
+              Kliknij godzinę początku, potem godzinę końca.
+            </span>
+          </div>
+
+          <Timetable
+            days={days}
+            slotsByDay={byDay}
+            blocks={list}
+            today={today}
+            nowMin={nowMin}
+            selection={selection}
+            selectedBlockId={selectedBlockId}
+            activeDay={days.includes(activeDay) ? activeDay : days[0]}
+            onActiveDay={setActiveDay}
+            onPickHour={pickHour}
+            onPickBlock={pickBlock}
+          />
+          <p className="mt-3 text-[13px] text-muted xl:hidden">
+            Kliknij godzinę początku, potem godzinę końca.
+          </p>
+        </section>
+
+        {/* Panel boczny */}
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-6 lg:self-start">
+          <div
+            ref={cardRef}
+            className="scroll-mt-4 rounded-[var(--radius-panel)] border border-line bg-surface"
+          >
+            {error && (
+              <p
+                role="alert"
+                className="flex items-start gap-2.5 border-b border-danger/20 bg-danger-bg px-5 py-3.5 text-sm text-danger"
+              >
+                <Icon name="alert" size={17} className="mt-0.5 shrink-0" />
+                {error}
+              </p>
+            )}
+
+            {notice ? (
+              <div role="status" className="anim-rise p-5">
+                <p className="flex items-center gap-2 text-[15px] font-semibold text-board">
+                  <Icon
+                    name={notice.kind === "blocked" ? "check" : "unlock"}
+                    size={18}
                   />
-                  <div className="flex flex-wrap gap-2">
-                    {REASONS.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        aria-pressed={reason === r}
-                        onClick={() => setReason(r)}
-                        className={
-                          "min-h-10 rounded-full border px-4 text-sm transition-colors " +
-                          (reason === r
-                            ? "border-civic bg-civic text-white"
-                            : "border-line bg-surface hover:border-civic-line hover:bg-civic-bg")
-                        }
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-4">
-                  <div aria-live="polite" className="text-[15px]">
-                    {!range ? (
-                      <p className="text-muted">Zaznacz godziny w kroku 2.</p>
-                    ) : range.anchor !== null ? (
-                      <p className="text-muted">
-                        Początek: <span className="font-mono text-ink">{range.from}</span>. Kliknij godzinę końca albo
-                        zatwierdź jedną godzinę.
-                      </p>
-                    ) : (
-                      <p>
-                        <span className="text-muted">Wybrano:</span>{" "}
-                        <span className="font-semibold">
-                          {new Date(date + "T12:00").toLocaleDateString("pl-PL", { day: "numeric", month: "long" })},{" "}
-                          <span className="font-mono">
-                            {range.from}–{range.to}
+                  {notice.kind === "blocked"
+                    ? "Termin zablokowany"
+                    : "Termin odblokowany"}
+                </p>
+                <p className="mt-3 text-[17px] font-semibold">
+                  {dayLong(notice.block.date!)}
+                </p>
+                <p className="text-[15px] tabular-nums text-ink-soft">
+                  {notice.block.from}–{notice.block.to}, {notice.block.reason}
+                </p>
+                {notice.kind === "unblocked" ? (
+                  <p className="mt-3 text-sm text-muted">
+                    Godziny wróciły do rezerwacji. Zamki dostaną nowy plan przy
+                    najbliższej synchronizacji.
+                  </p>
+                ) : notice.cancelled.length === 0 ? (
+                  <p className="mt-3 text-sm text-muted">
+                    Nikt nie miał rezerwacji w tym czasie.
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-3 text-sm text-muted">
+                      Odwołano {notice.cancelled.length}{" "}
+                      {plural(
+                        notice.cancelled.length,
+                        "rezerwację",
+                        "rezerwacje",
+                        "rezerwacji",
+                      )}
+                      . Mieszkańcy zobaczą to w aplikacji i dostaną zwrot, a ich
+                      kody przestaną otwierać zamek.
+                    </p>
+                    <ul className="mt-3 divide-y divide-line border-y border-line">
+                      {notice.cancelled.map((c) => (
+                        <li
+                          key={c.id}
+                          className="flex items-center gap-3 py-2.5 text-sm"
+                        >
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {c.userName}
                           </span>
-                        </span>{" "}
-                        <span className="text-muted">
-                          ({hoursCount} {plural(hoursCount, "godzina", "godziny", "godzin")})
-                        </span>
-                      </p>
-                    )}
-                    {chosen && blocked && (
-                      <p className="mt-3 flex items-start gap-2 text-ink-soft">
-                        <Icon name="school" size={17} className="mt-0.5 shrink-0 text-civic" />
-                        Ten czas jest już zablokowany przez szkołę.
-                      </p>
-                    )}
-                    {chosen && !blocked && busy && busy.length > 0 && (
-                      <p className="mt-3 flex items-start gap-2 rounded-[var(--radius-control)] border border-warn/30 bg-warn-bg px-3 py-2.5 text-warn">
-                        <Icon name="alert" size={17} className="mt-0.5 shrink-0" />
-                        <span>
-                          Zostaną odwołane rezerwacje:{" "}
-                          <span className="font-mono font-semibold">{busy.map((b) => `${b.from}–${b.to}`).join(", ")}</span>
-                        </span>
-                      </p>
-                    )}
-                    {chosen && !blocked && busy && busy.length === 0 && (
-                      <p className="mt-3 flex items-start gap-2 text-ok">
-                        <Icon name="check" size={17} className="mt-0.5 shrink-0" />W tym czasie nikt nie ma rezerwacji.
-                      </p>
-                    )}
+                          <span className="tabular-nums">
+                            {c.from}–{c.to}
+                          </span>
+                          <span className="w-16 text-right text-muted tabular-nums">
+                            {c.price} zł
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-quiet mt-4 -ml-3"
+                  onClick={clearAction}
+                >
+                  Zablokuj kolejny termin
+                </button>
+              </div>
+            ) : selectedBlock && selectedBlock.date ? (
+              <div className="p-5">
+                <p className="text-sm text-muted">Wydarzenie szkoły</p>
+                <p className="mt-1 text-[22px] leading-tight font-bold">
+                  {selectedBlock.reason}
+                </p>
+                <p className="mt-2 text-[15px]">
+                  {dayLong(selectedBlock.date)}
+                </p>
+                <p className="text-[15px] tabular-nums text-ink-soft">
+                  {selectedBlock.from}–{selectedBlock.to}
+                </p>
+                {selectedBlock.date < today ? (
+                  <p className="mt-4 text-sm text-muted">
+                    To wydarzenie już się odbyło.
+                  </p>
+                ) : confirmUnblock ? (
+                  <div className="mt-5 rounded-[var(--radius-control)] border border-danger/25 bg-danger-bg/60 p-4">
+                    <p className="text-sm text-ink-soft">
+                      Godziny wrócą do rezerwacji. Rezerwacje odwołane przy
+                      blokadzie nie wrócą.
+                    </p>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-danger h-10"
+                        onClick={() => unblock(selectedBlock)}
+                        disabled={busyAction}
+                      >
+                        {busyAction ? "Odblokowuję…" : "Tak, odblokuj"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet h-10"
+                        onClick={() => setConfirmUnblock(false)}
+                      >
+                        Nie
+                      </button>
+                    </div>
                   </div>
-                  <div>
+                ) : (
+                  <div className="mt-5 flex gap-2">
                     <button
-                      type="submit"
-                      className="btn btn-civic h-12 px-6 text-[15px]"
-                      disabled={!range || blocked || sending || !facilities}
+                      type="button"
+                      className="btn btn-secondary h-11 flex-1"
+                      onClick={() => setConfirmUnblock(true)}
                     >
-                      {sending ? "Zapisuję…" : busy && busy.length > 0 ? "Zablokuj i odwołaj rezerwacje" : "Zablokuj termin"}
+                      <Icon name="unlock" size={16} />
+                      Odblokuj termin
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet h-11"
+                      onClick={() => setSelectedBlockId(null)}
+                    >
+                      Zamknij
                     </button>
                   </div>
-                </div>
+                )}
               </div>
-              {(error?.where === "form" || notice?.kind === "blocked") && (
-                <div className="mt-8">
-                  {error?.where === "form" ? (
-                    <ErrorNote text={error.text} />
-                  ) : (
-                    notice?.kind === "blocked" && <BlockedNotice block={notice.block} cancelled={notice.cancelled} />
-                  )}
+            ) : selection ? (
+              <form onSubmit={submit} className="p-5">
+                <p className="text-sm text-muted">Nowa blokada</p>
+                <p className="mt-1 text-[17px] font-semibold">
+                  {dayLong(selection.date)}
+                </p>
+                <p className="text-[34px] leading-tight font-bold tracking-tight tabular-nums">
+                  {selection.from}–{selection.to}
+                </p>
+                <p className="text-sm text-muted">
+                  {selection.anchor
+                    ? "Kliknij w planie godzinę końca albo zablokuj tę jedną godzinę."
+                    : `${hoursCount} ${plural(hoursCount, "godzina", "godziny", "godzin")}`}
+                </p>
+
+                <div aria-live="polite" className="mt-4 text-sm">
+                  {blocked ? (
+                    <p className="flex items-start gap-2 text-ink-soft">
+                      <Icon
+                        name="school"
+                        size={16}
+                        className="mt-0.5 shrink-0 text-board"
+                      />
+                      Ten czas jest już zajęty przez szkołę.
+                    </p>
+                  ) : busy && busy.length > 0 ? (
+                    <p className="flex items-start gap-2 rounded-[var(--radius-control)] bg-warn-bg px-3 py-2.5 text-warn">
+                      <Icon
+                        name="alert"
+                        size={16}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <span>
+                        Rezerwacje w godzinach{" "}
+                        <span className="font-semibold tabular-nums">
+                          {busy.map((b) => `${b.from}–${b.to}`).join(", ")}
+                        </span>{" "}
+                        zostaną odwołane, a mieszkańcy dostaną zwrot.
+                      </span>
+                    </p>
+                  ) : busy ? (
+                    <p className="flex items-start gap-2 text-ok">
+                      <Icon
+                        name="check"
+                        size={16}
+                        className="mt-0.5 shrink-0"
+                      />
+                      Nikt nie ma rezerwacji w tym czasie.
+                    </p>
+                  ) : null}
                 </div>
-              )}
-            </div>
-          </form>
-        </section>
 
-        {/* Wydarzenia */}
-        <section aria-labelledby="wydarzenia">
-          <h2 id="wydarzenia" className="text-2xl font-bold tracking-tight">
-            Zaplanowane wydarzenia
-          </h2>
-          <p className="mt-2 text-muted">Odblokowany termin wraca do rezerwacji. Odwołane wcześniej rezerwacje nie wracają.</p>
-          {error?.where === "events" && (
-            <div className="mt-6">
-              <ErrorNote text={error.text} />
-            </div>
-          )}
-          {notice?.kind === "unblocked" && (
-            <div className="mt-6">
-              <UnblockedNotice block={notice.block} />
-            </div>
-          )}
-
-          <div className="panel mt-6 overflow-hidden">
-            {events === null ? (
-              <div className="space-y-3 p-6" aria-hidden>
-                <div className="h-12 animate-pulse rounded bg-subtle" />
-                <div className="h-12 animate-pulse rounded bg-subtle" />
-              </div>
-            ) : events.length === 0 ? (
-              <p className="flex items-center gap-3 px-6 py-8 text-muted">
-                <Icon name="calendar" size={20} />
-                Brak zaplanowanych wydarzeń. Dodaj pierwsze w formularzu powyżej.
-              </p>
-            ) : (
-              <table className="w-full text-left text-[15px]">
-                <thead className="hidden border-b border-line bg-subtle text-sm text-muted sm:table-header-group">
-                  <tr>
-                    <th scope="col" className="px-6 py-3 font-medium">
-                      Data
-                    </th>
-                    <th scope="col" className="px-6 py-3 font-medium">
-                      Godziny
-                    </th>
-                    <th scope="col" className="px-6 py-3 font-medium">
-                      Powód
-                    </th>
-                    <th scope="col" className="px-6 py-3">
-                      <span className="sr-only">Działania</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {events.map((b) => (
-                    <tr
-                      key={b.id}
+                <label
+                  htmlFor="powod"
+                  className="mt-5 block text-sm font-medium"
+                >
+                  Powód
+                </label>
+                <input
+                  id="powod"
+                  className="field mt-1.5 h-11 w-full text-[15px]"
+                  value={reason}
+                  maxLength={60}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="np. Dzień otwarty"
+                />
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {REASONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={reason === r}
+                      onClick={() => setReason(r)}
                       className={
-                        "flex flex-col gap-1 px-5 py-4 sm:table-row sm:p-0 " +
-                        (notice?.kind === "blocked" && notice.block.id === b.id ? "anim-arrive" : "")
+                        "min-h-9 rounded-full border px-3 text-[13px] transition-colors " +
+                        (reason === r
+                          ? "border-board bg-board text-white"
+                          : "border-line bg-surface text-ink-soft hover:border-board-line hover:bg-board-bg")
                       }
                     >
-                      <td className="sm:px-6 sm:py-4">
-                        <button
-                          type="button"
-                          onClick={() => showInCalendar(b.date!)}
-                          className="text-left font-medium first-letter:uppercase hover:text-civic hover:underline"
-                        >
-                          {longDate(b.date!)}
-                        </button>
-                      </td>
-                      <td className="font-mono sm:px-6 sm:py-4">
-                        {b.from}–{b.to}
-                      </td>
-                      <td className="text-muted sm:px-6 sm:py-4 sm:text-ink">{b.reason}</td>
-                      <td className="pt-2 sm:px-6 sm:py-3 sm:text-right">
-                        {confirmId === b.id ? (
-                          <span className="inline-flex flex-wrap items-center gap-2 sm:justify-end">
-                            <span className="text-sm text-muted">Odblokować?</span>
-                            <button
-                              type="button"
-                              className="btn btn-danger h-10"
-                              onClick={() => unblock(b)}
-                              disabled={removing === b.id}
-                            >
-                              {removing === b.id ? "Odblokowuję…" : "Tak, odblokuj"}
-                            </button>
-                            <button type="button" className="btn btn-quiet h-10" onClick={() => setConfirmId(null)}>
-                              Nie
-                            </button>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary h-10"
-                            onClick={() => {
-                              setConfirmId(b.id);
-                              setError(null);
-                              setNotice(null);
-                            }}
-                          >
-                            <Icon name="unlock" size={16} />
-                            Odblokuj
-                          </button>
-                        )}
-                      </td>
-                    </tr>
+                      {r}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn btn-board mt-6 h-12 w-full text-[15px]"
+                  disabled={blocked || busyAction || !byDay}
+                >
+                  {busyAction
+                    ? "Zapisuję…"
+                    : busy && busy.length > 0
+                      ? "Zablokuj i odwołaj rezerwacje"
+                      : "Zablokuj termin"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-quiet mt-2 w-full"
+                  onClick={() => setSelection(null)}
+                >
+                  Wyczyść zaznaczenie
+                </button>
+              </form>
+            ) : (
+              <div className="p-5">
+                <p className="text-[17px] font-semibold">
+                  Zamknij obiekt na wydarzenie
+                </p>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Zaznacz godziny w planie. Szkoła ma pierwszeństwo: rezerwacje
+                  mieszkańców w tym czasie zostaną odwołane, a zamek nie wpuści
+                  nikogo poza obsługą, także bez zasięgu.
+                </p>
+                <p className="mt-3 text-sm leading-6 text-muted">
+                  Żeby odblokować termin, kliknij wydarzenie w planie.
+                </p>
+              </div>
             )}
           </div>
-        </section>
 
-        {/* Stały plan */}
-        <section aria-labelledby="plan">
-          <h2 id="plan" className="text-2xl font-bold tracking-tight">
-            Stały plan zajęć
-          </h2>
-          <p className="mt-2 max-w-2xl text-muted">
-            W tych godzinach zamek odrzuca kody mieszkańców i klubów, także bez zasięgu. Zmiany planu lekcji wprowadza
-            administrator systemu.
-          </p>
-          <div className="panel mt-6 overflow-hidden">
-            {plan === null ? (
-              <div className="p-6" aria-hidden>
-                <div className="h-12 animate-pulse rounded bg-subtle" />
+          <div className="rounded-[var(--radius-panel)] border border-line bg-surface p-5">
+            <MonthCalendar
+              year={month.year}
+              month={month.month}
+              today={today}
+              weekStart={weekStart}
+              events={new Set((events ?? []).map((b) => b.date!))}
+              booked={monthBooked?.key === monthKey ? monthBooked.booked : null}
+              onMonth={(delta) =>
+                setMonth((m) => {
+                  const d = new Date(m.year, m.month + delta, 1);
+                  return { year: d.getFullYear(), month: d.getMonth() };
+                })
+              }
+              onSelect={(d) => showWeek(weekStartOf(d), d)}
+            />
+          </div>
+
+          <div className="rounded-[var(--radius-panel)] border border-line bg-surface">
+            <h2 className="px-5 pt-4 pb-2 text-[15px] font-semibold">
+              Najbliższe wydarzenia
+            </h2>
+            {events === null ? (
+              <div className="px-5 pb-4" aria-hidden>
+                <div className="h-10 animate-pulse rounded bg-subtle" />
               </div>
-            ) : plan.length === 0 ? (
-              <p className="px-6 py-8 text-muted">Obiekt nie ma stałych zajęć szkolnych.</p>
+            ) : events.length === 0 ? (
+              <p className="px-5 pb-5 text-sm text-muted">
+                Brak. Zaznacz godziny w planie, żeby dodać pierwsze.
+              </p>
             ) : (
-              <ul className="divide-y divide-line">
-                {plan.map((p) => (
-                  <li
-                    key={p.days + p.from + p.reason}
-                    className="grid grid-cols-[5rem_1fr] gap-x-6 gap-y-1 px-6 py-4 text-[15px] sm:grid-cols-[8rem_10rem_1fr]"
-                  >
-                    <span className="font-semibold">{p.days}</span>
-                    <span className="font-mono">
-                      {p.from}–{p.to}
-                    </span>
-                    <span className="col-start-2 text-muted sm:col-start-auto sm:text-ink">{p.reason}</span>
+              <ul className="pb-2">
+                {events.slice(0, 6).map((b) => (
+                  <li key={b.id}>
+                    <button
+                      type="button"
+                      onClick={() => pickBlock(b)}
+                      aria-pressed={b.id === selectedBlockId}
+                      className={
+                        "flex w-full items-baseline gap-3 px-5 py-2.5 text-left text-sm transition-colors " +
+                        (b.id === selectedBlockId
+                          ? "bg-board-bg"
+                          : "hover:bg-subtle")
+                      }
+                    >
+                      <span className="w-14 shrink-0 font-semibold tabular-nums">
+                        {fmt(b.date!, { day: "numeric", month: "2-digit" })}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {b.reason}
+                      </span>
+                      <span className="shrink-0 text-muted tabular-nums">
+                        {b.from}–{b.to}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
           </div>
-        </section>
+        </aside>
       </main>
 
       <footer className="border-t border-line bg-surface">
-        <div className="mx-auto w-full max-w-6xl px-5 py-6 text-sm text-muted sm:px-8">
-          LubSport, system rezerwacji szkolnych obiektów sportowych. Zmiany w planie trafiają do zamków przy najbliższej
-          synchronizacji.
+        <div className="mx-auto w-full max-w-[1240px] px-5 py-5 text-[13px] text-muted sm:px-8">
+          LubSport, system rezerwacji szkolnych obiektów sportowych. Zmiany
+          planu trafiają do zamków przy najbliższej synchronizacji.
         </div>
       </footer>
     </div>

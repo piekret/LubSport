@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alreadyBlocked, busyInRange, daySummary, monthGrid, pickHours, nextSaturday, upcomingEvents, weekdaysLabel, weeklyPlan, type Block } from "./director";
+import { alreadyBlocked, busyInRange, dayRuns, daySummary, weekStartOf, monthGrid, pickHours, nextSaturday, upcomingEvents, weekdaysLabel, weeklyPlan, type Block } from "./director";
 import type { Slot } from "./slots";
 
 const block = (b: Partial<Block>): Block => ({
@@ -95,5 +95,34 @@ describe("director", () => {
       to: "16:00",
       anchor: "15:00",
     });
+  });
+
+  it("poniedziałek tygodnia", () => {
+    expect(weekStartOf("2026-12-19")).toBe("2026-12-14"); // sobota
+    expect(weekStartOf("2026-12-14")).toBe("2026-12-14");
+    expect(weekStartOf("2027-01-03")).toBe("2026-12-28"); // niedziela
+  });
+
+  it("skleja godziny dnia w bloki planu: lekcje, wydarzenie, rezerwacja", () => {
+    const date = "2026-12-16"; // środa
+    const hours = ["08:00", "09:00", "10:00", "15:00", "16:00", "17:00", "18:00"];
+    const state: Slot["state"][] = ["szkola", "szkola", "wolny", "szkola", "szkola", "zajety", "zajety"];
+    const slots: Slot[] = hours.map((from, i) => ({
+      date,
+      from,
+      to: `${String(Number(from.slice(0, 2)) + 1).padStart(2, "0")}:00`,
+      state: state[i],
+    }));
+    const blocks = [
+      block({ id: 1, weekday: 3, from: "08:00", to: "10:00", reason: "Lekcje" }),
+      block({ id: 2, date, from: "15:00", to: "17:00", reason: "Zawody szkolne" }),
+    ];
+    const runs = dayRuns(slots, blocks, date);
+    expect(runs.map((r) => [r.kind, r.label, r.from, r.to, r.start, r.length])).toEqual([
+      ["lekcje", "Lekcje", "08:00", "10:00", 0, 2],
+      ["wydarzenie", "Zawody szkolne", "15:00", "17:00", 3, 2],
+      ["rezerwacja", "Rezerwacja", "17:00", "19:00", 5, 2],
+    ]);
+    expect(runs[1].block?.id).toBe(2);
   });
 });

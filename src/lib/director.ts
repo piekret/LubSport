@@ -1,6 +1,6 @@
 // Logika panelu dyrektora (bez UI): streszczenie planu szkoły i podgląd kolizji. Właściciel: C (ekran B).
 // Importy względne, bo Vitest nie rozwiązuje aliasu `@/`.
-import { toDate, toHHMM, toMin } from "./codes";
+import { toDate, toHHMM, toMin, weekday } from "./codes";
 import { overlaps, type Slot } from "./slots";
 
 export interface Block {
@@ -129,4 +129,62 @@ export function pickHours(
   if (!current || current.anchor === null) return { from: hour, to: end(hour), anchor: hour };
   const a = current.anchor;
   return hour < a ? { from: hour, to: end(a), anchor: null } : { from: a, to: end(hour), anchor: null };
+}
+
+/** Poniedziałek tygodnia, w którym jest `date`. */
+export function weekStartOf(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+  return toDate(dt);
+}
+
+export type RunKind = "lekcje" | "wydarzenie" | "rezerwacja";
+
+export interface Run {
+  kind: RunKind;
+  label: string;
+  from: string;
+  to: string;
+  /** Indeks pierwszej godziny w dniu (0 = 06:00) i liczba godzin: do ułożenia w siatce. */
+  start: number;
+  length: number;
+  /** Jednorazowa blokada, którą można odblokować. */
+  block?: Block;
+}
+
+/**
+ * Sklejone bloki jednego dnia do narysowania w planie: lekcje (stały plan), wydarzenia (jednorazowe blokady)
+ * i rezerwacje. Wolne godziny pomijamy. `slots` to godziny tego dnia w kolejności, jak z API tygodnia.
+ */
+export function dayRuns(slots: Slot[], blocks: Block[], date: string): Run[] {
+  const wd = weekday(new Date(date + "T12:00"));
+  const runs: Run[] = [];
+  slots.forEach((s, i) => {
+    let kind: RunKind | null = null;
+    let label = "";
+    let block: Block | undefined;
+    if (s.state === "szkola") {
+      block = blocks.find((b) => b.date === date && overlaps(b.from, b.to, s.from, s.to));
+      if (block) {
+        kind = "wydarzenie";
+        label = block.reason;
+      } else {
+        kind = "lekcje";
+        label = blocks.find((b) => b.weekday === wd && overlaps(b.from, b.to, s.from, s.to))?.reason ?? "Szkoła";
+      }
+    } else if (s.state === "zajety") {
+      kind = "rezerwacja";
+      label = "Rezerwacja";
+    }
+    if (!kind) return;
+    const last = runs[runs.length - 1];
+    if (last && last.kind === kind && last.label === label && last.block?.id === block?.id && last.start + last.length === i) {
+      last.length++;
+      last.to = s.to;
+    } else {
+      runs.push({ kind, label, from: s.from, to: s.to, start: i, length: 1, block });
+    }
+  });
+  return runs;
 }
