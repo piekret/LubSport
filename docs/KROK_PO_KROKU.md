@@ -80,6 +80,7 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/auth/logout` (nagłówek `Authorization: Bearer <token>`) | `{ok: true}`, sesja usunięta | C |
 | `GET /api/me` (Bearer) | `{account, reservations: [{id, orderId, facility: {id, name, type, district}, date, from, to, price, status, expiresAt, pin?}]}`; 401 bez sesji | C |
 | `POST /api/orders` z nagłówkiem `Authorization: Bearer` | jak wyżej, ale `userName` = e-mail konta, a rezerwacje dostają `accountId`; zły token → 401 | C |
+| `POST /api/me/reservations/:id/cancel` (Bearer) | odwołanie opłaconej rezerwacji: `{id, status: "ANULOWANA", price, refund, fee, feePercent}`; zwrot wg `src/lib/refund.ts` (100% do 24 h przed, potem coraz mniej, min. 20%); PIN trafia do `revoked`; 409 po starcie / nieopłacona; `GET /api/me` ma `refund` i `cancelledAt` | C |
 
 ### 1.4 Struktura projektu i kto jest właścicielem plików
 ```
