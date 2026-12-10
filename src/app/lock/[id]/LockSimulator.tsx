@@ -10,6 +10,7 @@ import { plural } from "@/lib/operator";
 import { Logo } from "@/components/Logo";
 import {
   applySync,
+  confirmAck,
   initialLockState,
   lockNow,
   setBattery,
@@ -162,6 +163,9 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [realNow, setRealNow] = useState(() => Date.now());
   const [syncError, setSyncError] = useState<string | null>(null);
+  // Demo (kryterium „błąd synchronizacji”): następna odpowiedź sync dociera do serwera, ale zamek ją odrzuca.
+  const [dropNext, setDropNext] = useState(false);
+  const dropNextRef = useRef(false);
   const [clockInput, setClockInput] = useState(() =>
     toInputValue(lockNow(state)),
   );
@@ -224,6 +228,15 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
           return;
         }
         const data = (await res.json()) as SyncResponse;
+        if (dropNextRef.current) {
+          // Zerwane połączenie: serwer zapisał zdarzenia, ale zamek nie dostał odpowiedzi.
+          // Nic nie zmieniamy i nie potwierdzamy; następna próba wyśle tę samą kolejkę,
+          // a serwer pominie zdarzenia, które już zna (po LockEvent.id).
+          dropNextRef.current = false;
+          setDropNext(false);
+          setSyncError("Zerwano połączenie: odpowiedź odrzucona, ponowienie za 3 s");
+          return;
+        }
         // Zdarzenia są już na serwerze, więc usuwamy je z kolejki nawet wtedy,
         // gdy w międzyczasie ktoś wyłączył zasięg.
         setState((prev) =>
@@ -244,6 +257,31 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
     const t = setInterval(run, SYNC_EVERY_MS);
     return () => clearInterval(t);
   }, [state.online, lockId]);
+
+  // Potwierdzenie zapisu (POST …/sync/ack). Ten efekt idzie po zapisie do localStorage (efekt wyżej),
+  // więc serwer dowiaduje się o synchronizacji dopiero, gdy nowy plan jest już w pamięci zamka.
+  // Nieudane potwierdzenie zostaje w `ackPending` i leci znowu przy następnym sync albo po włączeniu zasięgu.
+  useEffect(() => {
+    const issuedAt = state.ackPending;
+    if (!state.online || !issuedAt) return;
+    let cancelled = false;
+    fetch(`/api/locks/${encodeURIComponent(lockId)}/sync/ack`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ issuedAt }),
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok) setState((s) => confirmAck(s, issuedAt));
+        else setSyncError(`Serwer nie przyjął potwierdzenia (${res.status})`);
+      })
+      .catch(() => {
+        if (!cancelled) setSyncError("Nie wysłano potwierdzenia, ponowienie przy następnej synchronizacji");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.ackPending, state.online, state.lastSyncAt, lockId]);
 
   const now = lockNow(state, realNow);
   const lockedMs =
@@ -499,6 +537,41 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
           <span
             className={`absolute left-0 top-0.5 size-[22px] rounded-full bg-white shadow-sm ring-1 ring-black/10 transition-transform duration-150 ${
               state.online ? "translate-x-[22px]" : "translate-x-0.5"
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Zerwana synchronizacja (demo) */}
+      <div className="flex items-center gap-4 px-4 py-4">
+        <div className="flex-1">
+          <div id="drop-label" className="text-sm font-semibold">
+            Zerwij następną synchronizację
+          </div>
+          <p className="text-[13px] text-muted">
+            {dropNext
+              ? "Serwer dostanie zdarzenia, ale zamek odrzuci odpowiedź i nie potwierdzi zapisu."
+              : state.ackPending
+                ? "Zamek zapisał plan i czeka na potwierdzenie serwera."
+                : "Zamek zapisał plan, a serwer to potwierdził."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={dropNext}
+          aria-labelledby="drop-label"
+          onClick={() => {
+            dropNextRef.current = !dropNext;
+            setDropNext(!dropNext);
+          }}
+          className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-150 ${
+            dropNext ? "border-danger bg-danger" : "border-line-strong bg-subtle"
+          }`}
+        >
+          <span
+            className={`absolute left-0 top-0.5 size-[22px] rounded-full bg-white shadow-sm ring-1 ring-black/10 transition-transform duration-150 ${
+              dropNext ? "translate-x-[22px]" : "translate-x-0.5"
             }`}
           />
         </button>
