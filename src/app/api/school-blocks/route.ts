@@ -1,0 +1,86 @@
+// Blokady szkoły: dyrektor zmienia plan (S3). Właściciel: A.
+import { connection, type NextRequest } from "next/server";
+import { db } from "@/lib/db";
+import { expireOverdue } from "@/lib/reservations";
+import { collidesWithSchool, isValidDate, isValidTime } from "@/lib/slots";
+import { ACTIVE_STATUSES, RES } from "@/lib/status";
+
+const error = (message: string, status: number) => Response.json({ error: message }, { status });
+
+const blockView = (b: {
+  id: number;
+  facilityId: string;
+  weekday: number | null;
+  date: string | null;
+  from: string;
+  to: string;
+  reason: string;
+}) => ({ id: b.id, facilityId: b.facilityId, weekday: b.weekday, date: b.date, from: b.from, to: b.to, reason: b.reason });
+
+// GET /api/school-blocks?facilityId=sala-1 → blokady obiektu (cotygodniowe i jednorazowe), dla panelu dyrektora.
+export async function GET(request: NextRequest) {
+  await connection();
+  const facilityId = request.nextUrl.searchParams.get("facilityId");
+  const blocks = await db.schoolBlock.findMany({
+    where: facilityId ? { facilityId } : {},
+    orderBy: [{ facilityId: "asc" }, { date: "asc" }, { weekday: "asc" }, { from: "asc" }],
+  });
+  return Response.json(blocks.map(blockView));
+}
+
+// POST /api/school-blocks {facilityId, date, from, to, reason} → 201 {block, cancelled: Reservation[]}
+// Szkoła ma pierwszeństwo: kolidujące rezerwacje OCZEKUJE/OPLACONA → ANULOWANA.
+// PIN-y anulowanych trafiają do kłódki na listę `revoked` przy najbliższym sync (endpoint C).
+export async function POST(request: Request) {
+  await connection();
+  await expireOverdue();
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object") return error("Nieprawidłowe dane", 400);
+  const { facilityId, date, from, to } = body;
+  const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "Blokada szkoły";
+  if (typeof facilityId !== "string" || !facilityId) return error("Brak obiektu", 400);
+  if (!isValidDate(date)) return error("Nieprawidłowa data, oczekiwano YYYY-MM-DD", 400);
+  if (!isValidTime(from) || !isValidTime(to)) return error("Nieprawidłowa godzina, oczekiwano HH:MM", 400);
+  if (from >= to) return error("Godzina końca musi być późniejsza niż początku", 400);
+
+  const result = await db.$transaction(async (tx) => {
+    const facility = await tx.facility.findUnique({ where: { id: facilityId }, select: { id: true } });
+    if (!facility) return error("Nie ma takiego obiektu", 404);
+
+    const block = await tx.schoolBlock.create({ data: { facilityId, date, from, to, reason } });
+
+    const active = await tx.reservation.findMany({
+      where: { facilityId, date, status: { in: ACTIVE_STATUSES } },
+      orderBy: { from: "asc" },
+    });
+    const hit = active.filter((r) => collidesWithSchool(r, [block]));
+    if (hit.length > 0) {
+      await tx.reservation.updateMany({
+        where: { id: { in: hit.map((r) => r.id) } },
+        data: { status: RES.ANULOWANA },
+      });
+    }
+    return { block, cancelled: hit };
+  });
+
+  if (result instanceof Response) return result;
+  return Response.json(
+    {
+      block: blockView(result.block),
+      // Bez PIN-u: dyrektor go nie potrzebuje, a kłódka dostaje go w `revoked`.
+      cancelled: result.cancelled.map((r) => ({
+        id: r.id,
+        facilityId: r.facilityId,
+        userName: r.userName,
+        date: r.date,
+        from: r.from,
+        to: r.to,
+        price: r.price,
+        previousStatus: r.status,
+        status: RES.ANULOWANA,
+      })),
+    },
+    { status: 201 },
+  );
+}
