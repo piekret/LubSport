@@ -2,7 +2,7 @@ import { connection, type NextRequest } from "next/server";
 import { toDate } from "@/lib/codes";
 import { db } from "@/lib/db";
 import { expireOverdue } from "@/lib/reservations";
-import { addDays, buildWeek, isValidDate, WEEK_DAYS } from "@/lib/slots";
+import { addDays, buildWeek, isValidDate, parseWeekdays, WEEK_DAYS } from "@/lib/slots";
 import { ACTIVE_STATUSES } from "@/lib/status";
 
 // GET /api/facilities/:id/week?start=YYYY-MM-DD → Slot[] ({date, from, to, state}).
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
   if (!facility) return Response.json({ error: "Nie ma takiego obiektu" }, { status: 404 });
 
   const end = addDays(start, WEEK_DAYS - 1);
-  const [blocks, reservations] = await Promise.all([
+  const [blocks, reservations, series] = await Promise.all([
     db.schoolBlock.findMany({
       where: { facilityId: id },
       select: { weekday: true, date: true, from: true, to: true },
@@ -30,7 +30,12 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
       where: { facilityId: id, status: { in: ACTIVE_STATUSES }, date: { gte: start, lte: end } },
       select: { date: true, from: true, to: true },
     }),
+    db.series.findMany({
+      where: { facilityId: id, validFrom: { lte: end }, validTo: { gte: start } },
+      select: { weekdays: true, from: true, to: true, validFrom: true, validTo: true },
+    }),
   ]);
 
-  return Response.json(buildWeek(start, blocks, reservations));
+  const seriesRanges = series.map((s) => ({ ...s, weekdays: parseWeekdays(s.weekdays) }));
+  return Response.json(buildWeek(start, blocks, reservations, seriesRanges));
 }

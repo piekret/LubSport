@@ -5,9 +5,11 @@ import {
   buildWeek,
   collidesWithReservations,
   collidesWithSchool,
+  collidesWithSeries,
   isValidDate,
   isValidTime,
   overlaps,
+  parseWeekdays,
 } from "./slots";
 
 describe("overlaps", () => {
@@ -87,6 +89,34 @@ describe("buildWeek", () => {
   it("szkoła ma pierwszeństwo przed rezerwacją", () => {
     const w = buildWeek("2026-12-14", lessons, [{ date: "2026-12-14", from: "10:00", to: "11:00" }]);
     expect(w.find((s) => s.from === "10:00")!.state).toBe("szkola");
+  });
+});
+
+describe("serie klubowe", () => {
+  // KS Siatkarz: wt i czw 18:00–19:30, semestr zimowy.
+  const siatkarz = [
+    { weekdays: [2, 4], from: "18:00", to: "19:30", validFrom: "2026-09-01", validTo: "2027-01-31" },
+  ];
+  it("parseWeekdays", () => {
+    expect(parseWeekdays("2,4")).toEqual([2, 4]);
+    expect(parseWeekdays(" 1, 3 ,x,9")).toEqual([1, 3]);
+  });
+  it("koliduje we wtorek w godzinach klubu, nie w środę", () => {
+    expect(collidesWithSeries({ date: "2026-12-15", from: "19:00", to: "20:00" }, siatkarz)).toBe(true);
+    expect(collidesWithSeries({ date: "2026-12-15", from: "19:30", to: "20:30" }, siatkarz)).toBe(false);
+    expect(collidesWithSeries({ date: "2026-12-16", from: "18:00", to: "19:00" }, siatkarz)).toBe(false);
+  });
+  it("poza okresem ważności nie koliduje", () => {
+    expect(collidesWithSeries({ date: "2027-02-02", from: "18:00", to: "19:00" }, siatkarz)).toBe(false);
+  });
+  it("buildWeek: godziny klubu są zajęte", () => {
+    const w = buildWeek("2026-12-14", lessons, [], siatkarz);
+    const st = (date: string, from: string) => w.find((s) => s.date === date && s.from === from)!.state;
+    expect(st("2026-12-15", "18:00")).toBe("zajety");
+    expect(st("2026-12-15", "19:00")).toBe("zajety");
+    expect(st("2026-12-15", "20:00")).toBe("wolny");
+    expect(st("2026-12-16", "18:00")).toBe("wolny");
+    expect(st("2026-12-17", "18:00")).toBe("zajety");
   });
 });
 

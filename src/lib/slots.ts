@@ -1,6 +1,6 @@
 // Sloty tygodnia i wykrywanie kolizji. Właściciel: A.
 // Czysta logika bez bazy: dane z Prismy podaje route handler, dzięki czemu wszystko da się testować.
-import { toDate, toHHMM, toMin, weekday, type TimeBlock } from "./codes";
+import { toDate, toHHMM, toMin, weekday, type SeriesCode, type TimeBlock } from "./codes";
 
 export type SlotState = "szkola" | "wolny" | "zajety";
 
@@ -56,8 +56,39 @@ export function collidesWithReservations(range: DatedRange, reservations: DatedR
   return reservations.some((r) => r.date === range.date && overlaps(range.from, range.to, r.from, r.to));
 }
 
-/** Sloty 1h od 06:00 do 22:00 na 7 dni od `start`. Szkoła ma pierwszeństwo przed rezerwacją. */
-export function buildWeek(start: string, blocks: TimeBlock[], reservations: DatedRange[]): Slot[] {
+/** Seria klubowa: wystarczą dni, godziny i okres ważności (bez PIN-u). */
+export type SeriesRange = Omit<SeriesCode, "pin">;
+
+/** "2,4" z bazy → [2, 4]. */
+export function parseWeekdays(s: string): number[] {
+  return s
+    .split(",")
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7);
+}
+
+/** Kolizja przedziału z godzinami serii klubowej (dzień tygodnia + okres ważności). */
+export function collidesWithSeries(range: DatedRange, series: SeriesRange[]): boolean {
+  const wd = weekday(parseDate(range.date));
+  return series.some(
+    (s) =>
+      range.date >= s.validFrom &&
+      range.date <= s.validTo &&
+      s.weekdays.includes(wd) &&
+      overlaps(range.from, range.to, s.from, s.to),
+  );
+}
+
+/**
+ * Sloty 1h od 06:00 do 22:00 na 7 dni od `start`.
+ * Szkoła ma pierwszeństwo; rezerwacje i godziny klubów dają "zajety".
+ */
+export function buildWeek(
+  start: string,
+  blocks: TimeBlock[],
+  reservations: DatedRange[],
+  series: SeriesRange[] = [],
+): Slot[] {
   const slots: Slot[] = [];
   for (let day = 0; day < WEEK_DAYS; day++) {
     const date = addDays(start, day);
@@ -65,7 +96,7 @@ export function buildWeek(start: string, blocks: TimeBlock[], reservations: Date
       const range = { date, from: toHHMM(t), to: toHHMM(t + SLOT_MIN) };
       const state: SlotState = collidesWithSchool(range, blocks)
         ? "szkola"
-        : collidesWithReservations(range, reservations)
+        : collidesWithReservations(range, reservations) || collidesWithSeries(range, series)
           ? "zajety"
           : "wolny";
       slots.push({ ...range, state });
