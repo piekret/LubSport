@@ -101,12 +101,17 @@ export interface MyReservation {
   status: string;
   expiresAt: string;
   pin: string | null;
-  /** zł zwrócone przy odwołaniu przez mieszkańca */
+  /** zł zwrócone przy odwołaniu (szkoła: całość, mieszkaniec: wg src/lib/refund.ts) */
   refund: number | null;
   cancelledAt: string | null;
+  /** SZKOLA | MIESZKANIEC; pusty przy starszych odwołaniach szkoły */
+  cancelledBy: string | null;
 }
 
 export interface Account {
   id: number;
   email: string;
+  /** MIESZKANIEC | DYREKTOR | OPERATOR | TRENER (src/lib/roles.ts) */
+  role?: string;
+  clubName?: string | null;
 }
