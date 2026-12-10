@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 
 const LockSimulator = dynamic(() => import("./LockSimulator"), {
   ssr: false,
-  loading: () => <div className="min-h-screen bg-neutral-950" />,
+  loading: () => <div className="min-h-screen bg-canvas" />,
 });
 
 export default function LockLoader({ lockId }: { lockId: string }) {

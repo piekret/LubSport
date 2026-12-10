@@ -5,7 +5,7 @@ import LockLoader from "./LockLoader";
 
 export default function LockPage({ params }: PageProps<"/lock/[id]">) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-neutral-950" />}>
+    <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
       <LockFromParams params={params} />
     </Suspense>
   );

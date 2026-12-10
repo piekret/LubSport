@@ -3,6 +3,7 @@
 // Cała weryfikacja PIN-u dzieje się TUTAJ, w przeglądarce (verifyPin z src/lib/codes.ts),
 // więc przy wyłączonym „Zasięgu” kłódka dalej otwiera. Serwer jest potrzebny tylko do synchronizacji.
 import { useEffect, useRef, useState } from "react";
+import { BatteryIcon, Icon } from "@/components/ui/Icon";
 import { toDate, toHHMM } from "@/lib/codes";
 import {
   applySync,
@@ -58,8 +59,8 @@ function beep(freqs: number[], duration = 0.12) {
 
 // ——— zegar demo ————————————————————————————————————————————
 const DAY_NAMES = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
-const fmtClock = (d: Date) =>
-  `${DAY_NAMES[d.getDay()]} ${d.toLocaleDateString("pl-PL")} ${d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+const fmtDay = (d: Date) => `${DAY_NAMES[d.getDay()]} ${d.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" })}`;
+const fmtTime = (d: Date) => d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const toInputValue = (d: Date) => `${toDate(d)}T${toHHMM(d.getHours() * 60 + d.getMinutes())}`;
 
 /** Najbliższy dzień tygodnia (1=pn … 7=nd, dziś też się liczy) o danej godzinie. */
@@ -72,17 +73,17 @@ function nextWeekday(wd: number, hh: number, mm: number): Date {
 }
 
 const PRESETS = [
-  { label: "wt 19:05", hint: "rezerwacja Orlika (S1)", at: () => nextWeekday(2, 19, 5) },
-  { label: "wt 10:15", hint: "lekcje (bezpiecznik)", at: () => nextWeekday(2, 10, 15) },
-  { label: "wt 18:30", hint: "trener: otwiera (S4)", at: () => nextWeekday(2, 18, 30) },
-  { label: "śr 18:30", hint: "trener: odmowa (S4)", at: () => nextWeekday(3, 18, 30) },
+  { label: "Wtorek 19:05", hint: "w trakcie rezerwacji Orlika", at: () => nextWeekday(2, 19, 5) },
+  { label: "Wtorek 10:15", hint: "trwają lekcje", at: () => nextWeekday(2, 10, 15) },
+  { label: "Wtorek 18:30", hint: "trening klubu na sali 1", at: () => nextWeekday(2, 18, 30) },
+  { label: "Środa 18:30", hint: "poza godzinami klubu", at: () => nextWeekday(3, 18, 30) },
 ];
 
-const EVENT_STYLE: Record<LockEvent["type"], string> = {
-  OTWARCIE: "text-emerald-400",
-  ODMOWA: "text-red-400",
-  BLOKADA: "text-orange-400",
-  BATERIA: "text-sky-400",
+const EVENT_LABEL: Record<LockEvent["type"], { text: string; className: string }> = {
+  OTWARCIE: { text: "Otwarcie", className: "text-ok" },
+  ODMOWA: { text: "Odmowa", className: "text-danger" },
+  BLOKADA: { text: "Blokada", className: "font-semibold text-danger" },
+  BATERIA: { text: "Bateria", className: "text-muted" },
 };
 
 export default function LockSimulator({ lockId }: { lockId: string }) {
@@ -200,7 +201,9 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
   }, []);
 
   function setClock(d: Date) {
-    setState((s) => ({ ...s, clockOffsetMs: d.getTime() - Date.now() }));
+    // Przestawienie zegara to czynność serwisowa: zdejmuje też blokadę klawiatury,
+    // żeby na demo dało się przejść do kolejnego scenariusza.
+    setState((s) => ({ ...s, clockOffsetMs: d.getTime() - Date.now(), lockedUntil: null, failCount: 0 }));
     setClockInput(toInputValue(d));
     setRealNow(Date.now()); // bez tego wyświetlacz przez chwilę pokazuje sekundę wcześniej
   }
@@ -213,72 +216,100 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
     setFeedback(null);
   }
 
-  const led = feedback?.kind === "ok" ? "bg-emerald-400 shadow-[0_0_24px_6px] shadow-emerald-400/70"
-    : feedback?.kind === "err" ? "bg-red-500 shadow-[0_0_24px_6px] shadow-red-500/70"
-    : "bg-neutral-700";
+  const ledClass =
+    feedback?.kind === "ok" ? "bg-[#3ccf7e]" : feedback?.kind === "err" ? "bg-[#ff4d3d]" : "bg-[#4a4f55]";
+  const locked = lockedMs > 0;
+  const lockedSec = Math.ceil(lockedMs / 1000);
 
   return (
-    <main className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 p-4 sm:p-8 select-none">
+    <main className="flex min-h-screen flex-col items-center gap-8 px-4 py-6 sm:py-10 lg:flex-row lg:items-start lg:justify-center lg:gap-12">
       {/* ——— Urządzenie ——— */}
-      <section className="w-full max-w-sm rounded-[2.5rem] bg-gradient-to-b from-neutral-800 to-neutral-900 border border-neutral-700 shadow-2xl p-6 flex flex-col gap-5">
-        <header className="flex items-center justify-between text-xs text-neutral-400">
-          <span className="font-semibold tracking-widest text-neutral-300">LUBSPORT · LOCK</span>
+      <section
+        aria-label={`Kłódka: ${state.config?.facilityName ?? lockId}, ${state.config?.lockName ?? ""}`}
+        className="w-full max-w-[22rem] select-none rounded-[22px] border border-housing-edge bg-housing p-5 text-[#d9dde1] shadow-[0_1px_0_rgba(255,255,255,0.06)_inset,0_12px_32px_-12px_rgba(22,25,29,0.45)]"
+      >
+        <div className="flex items-center justify-between text-[13px] text-[#9aa1a9]">
+          <span className="font-semibold text-[#c7ccd1]">LubSport</span>
           <span className="flex items-center gap-3">
-            <span title={state.online ? "Zasięg" : "Brak zasięgu"} className={state.online ? "text-emerald-400" : "text-red-400"}>
-              {state.online ? "📶" : "✕ brak zasięgu"}
+            <span className="flex items-center gap-1" title={state.online ? "Zasięg dostępny" : "Brak zasięgu"}>
+              <Icon name={state.online ? "signal" : "signalOff"} size={15} />
+              <span className="sr-only">{state.online ? "Zasięg dostępny" : "Brak zasięgu"}</span>
             </span>
-            <span className={battery < 20 ? "text-red-400 font-bold" : ""}>🔋 {battery}%</span>
+            <span className={`flex items-center gap-1 tabular-nums ${battery < 20 ? "text-[#ff8a7e]" : ""}`}>
+              <BatteryIcon level={battery} size={13} />
+              {battery}%
+            </span>
           </span>
-        </header>
-
-        <div className="flex items-center gap-3">
-          <div className={`h-5 w-5 rounded-full transition-all duration-200 ${led}`} />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{state.config?.lockName ?? lockId}</div>
-            <div className="truncate text-xs text-neutral-400">{state.config?.facilityName ?? "nieskonfigurowana"}</div>
-          </div>
-          <div className="ml-auto text-3xl" aria-hidden>{feedback?.kind === "ok" ? "🔓" : "🔒"}</div>
         </div>
 
-        {/* Wyświetlacz */}
-        <div className="rounded-xl bg-emerald-950 border border-emerald-900 px-4 py-3 font-mono text-emerald-300 min-h-28 flex flex-col justify-between">
-          <div className="text-[11px] text-emerald-500/80">{fmtClock(now)}</div>
-          {feedback ? (
-            <div className={feedback.kind === "ok" ? "text-emerald-200" : "text-red-300"}>
-              <div className="text-2xl font-bold">{feedback.message}</div>
-              {feedback.detail && <div className="text-xs">{feedback.detail}</div>}
-            </div>
-          ) : lockedMs > 0 ? (
-            <div className="text-orange-300">
-              <div className="text-xl font-bold">Zablokowano</div>
-              <div className="text-xs">
-                jeszcze {Math.floor(Math.ceil(lockedMs / 1000) / 60)}:{String(Math.ceil(lockedMs / 1000) % 60).padStart(2, "0")}
+        <div className="mt-5 flex items-center gap-3">
+          <span className="relative grid size-4 place-items-center rounded-full bg-[#1a1d20] ring-1 ring-black/40">
+            <span className={`size-2.5 rounded-full transition-colors duration-150 ${ledClass}`} />
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate text-[15px] font-semibold text-white">{state.config?.lockName ?? "Nowa kłódka"}</div>
+            <div className="truncate text-[13px] text-[#9aa1a9]">{state.config?.facilityName ?? lockId}</div>
+          </div>
+          <span className={feedback?.kind === "ok" ? "text-[#3ccf7e]" : "text-[#9aa1a9]"}>
+            <Icon name={feedback?.kind === "ok" ? "unlock" : "lock"} size={26} />
+          </span>
+        </div>
+
+        {/* Wyświetlacz LCD */}
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 rounded-[10px] border border-[#1a1d20] bg-lcd px-4 py-3 font-mono text-lcd-ink shadow-[inset_0_2px_3px_rgba(0,0,0,0.28)]"
+        >
+          <div className="flex justify-between text-[12px] text-lcd-dim">
+            <span>{fmtDay(now)}</span>
+            <span className="tabular-nums">{fmtTime(now)}</span>
+          </div>
+          <div className="flex min-h-[4.25rem] flex-col justify-center">
+            {feedback ? (
+              <div key={feedback.message + (feedback.detail ?? "")} className="anim-rise">
+                <div className="text-[21px] font-semibold leading-tight">{feedback.message}</div>
+                {feedback.detail && <div className="text-[13px]">{feedback.detail}</div>}
               </div>
-            </div>
-          ) : !state.config ? (
-            <div className="text-sm text-emerald-500">Brak konfiguracji. Włącz zasięg, aby pobrać ustawienia.</div>
-          ) : (
-            <div className="text-3xl tracking-[0.4em]">
-              {input.padEnd(PIN_LENGTH, "_")}
-            </div>
-          )}
-          <div className="text-[11px] text-emerald-500/80">
+            ) : locked ? (
+              <div>
+                <div className="text-[22px] font-semibold leading-tight">Zablokowano</div>
+                <div className="text-[13px] tabular-nums">
+                  odblokuje za {Math.floor(lockedSec / 60)}:{String(lockedSec % 60).padStart(2, "0")}
+                </div>
+              </div>
+            ) : !state.config ? (
+              <div className="text-[13px] leading-snug">Brak konfiguracji. Włącz zasięg, aby pobrać ustawienia.</div>
+            ) : (
+              <div className="flex gap-2" aria-label={`Wpisano ${input.length} z ${PIN_LENGTH} cyfr`}>
+                {Array.from({ length: PIN_LENGTH }, (_, i) => (
+                  <span key={i} className="w-7 border-b-2 border-lcd-ink/60 pb-0.5 text-center text-[30px] font-semibold leading-none">
+                    {input[i] ?? " "}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="text-[12px] text-lcd-dim">
             {state.queue.length > 0
-              ? `${state.queue.length} zdarz. czeka na zasięg`
+              ? `${state.queue.length} ${state.queue.length === 1 ? "zdarzenie czeka" : "zdarzeń czeka"} na zasięg`
               : state.lastSyncAt
-                ? `sync ${new Date(state.lastSyncAt).toLocaleTimeString("pl-PL")}`
-                : "nigdy nie synchronizowana"}
+                ? `Zsynchronizowano ${new Date(state.lastSyncAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`
+                : "Jeszcze nie zsynchronizowano"}
           </div>
         </div>
 
         {/* Klawiatura */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="mt-5 grid grid-cols-3 gap-2.5">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"].map((k) => (
             <button
               key={k}
+              type="button"
               onClick={() => press(k)}
-              className={`h-16 rounded-2xl text-2xl font-semibold shadow-inner active:scale-95 transition
-                ${k === "OK" ? "bg-emerald-600 hover:bg-emerald-500" : k === "C" ? "bg-neutral-600 hover:bg-neutral-500" : "bg-neutral-700 hover:bg-neutral-600"}`}
+              aria-label={k === "C" ? "Kasuj" : k === "OK" ? "Zatwierdź" : k}
+              className={`h-14 rounded-[10px] border border-key-edge border-b-[3px] bg-key text-[22px] font-semibold transition-[transform,border-bottom-width,background-color] duration-75 hover:bg-[#42474e] active:translate-y-[2px] active:border-b ${
+                k === "OK" ? "text-[#3ccf7e]" : k === "C" ? "text-[17px] text-[#c7ccd1]" : "text-white"
+              }`}
             >
               {k}
             </button>
@@ -286,92 +317,138 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
         </div>
       </section>
 
-      {/* ——— Panel demo (poza „urządzeniem”) ——— */}
-      <aside className="w-full max-w-sm lg:max-w-md flex flex-col gap-4">
-        <button onClick={() => setPanelOpen((v) => !v)} className="self-start text-xs text-neutral-500 hover:text-neutral-300">
-          {panelOpen ? "▾ ukryj panel demo" : "▸ pokaż panel demo"}
-        </button>
+      {/* ——— Sterowanie demo (poza urządzeniem) ——— */}
+      <aside aria-labelledby="demo-heading" className="w-full max-w-[22rem] lg:max-w-[26rem]">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h1 id="demo-heading" className="text-base font-semibold">Sterowanie demo</h1>
+          <button type="button" onClick={() => setPanelOpen((v) => !v)} className="text-[13px] text-muted hover:text-ink" aria-expanded={panelOpen}>
+            {panelOpen ? "Ukryj" : "Pokaż"}
+          </button>
+        </div>
 
         {panelOpen && (
-          <>
-            <button
-              onClick={() => setState((s) => ({ ...s, online: !s.online }))}
-              className={`rounded-2xl px-5 py-4 text-left text-lg font-bold transition ${state.online ? "bg-emerald-700 hover:bg-emerald-600" : "bg-red-700 hover:bg-red-600"}`}
-            >
-              Zasięg: {state.online ? "ON" : "OFF"}
-              <span className="block text-xs font-normal opacity-80">
-                {state.online
-                  ? syncError ?? "synchronizacja co 3 s"
-                  : "kłódka sprawdza PIN sama, zdarzenia czekają w kolejce"}
-              </span>
-            </button>
+          <div className="panel divide-y divide-line">
+            {/* Zasięg */}
+            <div className="flex items-center gap-4 px-4 py-4">
+              <div className="flex-1">
+                <div id="signal-label" className="text-sm font-semibold">Zasięg sieci</div>
+                <p className="text-[13px] text-muted">
+                  {state.online
+                    ? syncError ?? "Kłódka synchronizuje się co 3 sekundy."
+                    : "Kłódka dalej sprawdza PIN sama. Zdarzenia czekają w kolejce."}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={state.online}
+                aria-labelledby="signal-label"
+                onClick={() => setState((s) => ({ ...s, online: !s.online }))}
+                className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-150 ${
+                  state.online ? "border-ok bg-ok" : "border-line-strong bg-subtle"
+                }`}
+              >
+                <span
+                  className={`absolute left-0 top-0.5 size-[22px] rounded-full bg-white shadow-sm ring-1 ring-black/10 transition-transform duration-150 ${
+                    state.online ? "translate-x-[22px]" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
 
-            <div className="rounded-2xl bg-neutral-900 border border-neutral-800 p-4 flex flex-col gap-2">
-              <label className="text-sm font-medium flex justify-between">
-                <span>Bateria</span>
-                <span className={battery < 20 ? "text-red-400" : "text-neutral-400"}>{battery}%</span>
-              </label>
+            {/* Bateria */}
+            <div className="px-4 py-4">
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="battery" className="text-sm font-semibold">Bateria</label>
+                <span className={`text-sm tabular-nums ${battery < 20 ? "font-semibold text-danger" : "text-muted"}`}>
+                  {battery}%{battery < 20 && " (niska)"}
+                </span>
+              </div>
               <input
+                id="battery"
                 type="range"
                 min={0}
                 max={100}
                 value={battery}
                 onChange={(e) => setState((s) => setBattery(s, Number(e.target.value), lockNow(s)))}
-                className="accent-emerald-500"
+                className="mt-2 w-full accent-ink"
               />
+              <p className="text-[13px] text-muted">Poniżej 20% operator dostaje alert.</p>
             </div>
 
-            <div className="rounded-2xl bg-neutral-900 border border-neutral-800 p-4 flex flex-col gap-3">
-              <div className="text-sm font-medium flex justify-between">
-                <span>Zegar demo</span>
-                {state.clockOffsetMs !== 0 && <span className="text-xs text-amber-400">przestawiony</span>}
+            {/* Zegar */}
+            <div className="px-4 py-4">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="clock" className="text-sm font-semibold">Czas w kłódce</label>
+                {state.clockOffsetMs !== 0 && (
+                  <button type="button" className="text-[13px] text-info hover:underline" onClick={() => setClock(new Date())}>
+                    Wróć do bieżącego czasu
+                  </button>
+                )}
               </div>
-              <div className="flex gap-2">
+              <div className="mt-2 flex gap-2">
                 <input
+                  id="clock"
                   type="datetime-local"
                   value={clockInput}
                   onChange={(e) => setClockInput(e.target.value)}
-                  className="flex-1 rounded-lg bg-neutral-800 px-3 py-2 text-sm [color-scheme:dark]"
+                  className="field min-w-0 flex-1"
                 />
-                <button onClick={() => clockInput && setClock(new Date(clockInput))} className="rounded-lg bg-neutral-700 px-3 text-sm hover:bg-neutral-600">
+                <button type="button" className="btn btn-secondary" onClick={() => clockInput && setClock(new Date(clockInput))}>
                   Ustaw
                 </button>
-                <button onClick={() => setClock(new Date())} className="rounded-lg bg-neutral-700 px-3 text-sm hover:bg-neutral-600">
-                  Teraz
-                </button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 {PRESETS.map((p) => (
-                  <button key={p.label} onClick={() => setClock(p.at())} className="rounded-lg bg-neutral-800 px-3 py-2 text-left text-sm hover:bg-neutral-700">
-                    {p.label}
-                    <span className="block text-[11px] text-neutral-400">{p.hint}</span>
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setClock(p.at())}
+                    className="rounded-[var(--radius-control)] border border-line px-3 py-2 text-left transition-colors hover:border-line-strong hover:bg-subtle"
+                  >
+                    <span className="block text-sm font-medium">{p.label}</span>
+                    <span className="block text-[12px] text-muted">{p.hint}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-2xl bg-neutral-900 border border-neutral-800 p-4 flex flex-col gap-2">
-              <div className="text-sm font-medium">Dziennik kłódki</div>
+            {/* Dziennik */}
+            <div className="px-4 py-4">
+              <div className="text-sm font-semibold">Dziennik kłódki</div>
               {state.history.length === 0 ? (
-                <div className="text-xs text-neutral-500">Brak zdarzeń.</div>
+                <p className="mt-1 text-[13px] text-muted">Tu pojawią się otwarcia, odmowy i zmiany baterii.</p>
               ) : (
-                <ul className="flex flex-col gap-1 text-xs font-mono">
-                  {state.history.slice(0, 8).map((e) => (
-                    <li key={e.id} className="flex gap-2">
-                      <span className="text-neutral-500">{new Date(e.at).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}</span>
-                      <span className={EVENT_STYLE[e.type]}>{e.type}</span>
-                      <span className="truncate text-neutral-300">{e.detail}</span>
-                      {state.queue.some((q) => q.id === e.id) && <span title="czeka na zasięg">⏳</span>}
-                    </li>
-                  ))}
-                </ul>
+                <table className="mt-2 w-full text-[13px]">
+                  <tbody>
+                    {state.history.slice(0, 8).map((e) => (
+                      <tr key={e.id} className="border-t border-line first:border-t-0">
+                        <td className="w-12 py-1.5 align-top tabular-nums text-muted">
+                          {new Date(e.at).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}
+                        </td>
+                        <td className={`w-20 py-1.5 align-top ${EVENT_LABEL[e.type].className}`}>{EVENT_LABEL[e.type].text}</td>
+                        <td className="py-1.5 align-top text-ink-soft">{e.detail}</td>
+                        <td className="w-6 py-1.5 text-right align-top text-muted">
+                          {state.queue.some((q) => q.id === e.id) && (
+                            <span title="Czeka na zasięg">
+                              <Icon name="clock" size={14} />
+                              <span className="sr-only">czeka na zasięg</span>
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
 
-            <button onClick={resetLock} className="self-start text-xs text-neutral-500 hover:text-red-400">
-              Wyczyść pamięć kłódki
-            </button>
-          </>
+            <div className="px-4 py-3">
+              <button type="button" onClick={resetLock} className="text-[13px] text-muted hover:text-danger">
+                Wyczyść pamięć kłódki
+              </button>
+            </div>
+          </div>
         )}
       </aside>
     </main>
