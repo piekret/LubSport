@@ -86,3 +86,33 @@ export function cancelledBySchoolMail(p: {
 
   return { subject, text, html };
 }
+
+/** Mieszkaniec sam odwołał rezerwację: potwierdzenie z kwotą zwrotu (src/lib/refund.ts). */
+export function cancelledByResidentMail(p: {
+  facilityName: string;
+  item: DatedRange;
+  price: number;
+  refund: number;
+}): MailContent {
+  const fee = p.price - p.refund;
+  const money =
+    fee === 0 ? `Zwracamy całe ${p.refund} zł.` : `Zwracamy ${p.refund} zł z ${p.price} zł (opłata za późne odwołanie: ${fee} zł).`;
+  const subject = `Odwołano: ${p.facilityName}, ${when(p.item)}`;
+
+  const text = [
+    "Cześć!",
+    "",
+    `Odwołałeś rezerwację: ${p.facilityName}, ${when(p.item)}.`,
+    money,
+    "",
+    "Kod wejścia jest unieważniony. Zamek odrzuci go po najbliższej synchronizacji.",
+    "",
+    FOOTER_TEXT,
+  ].join("\n");
+
+  const html = layout(`<p style="font-size:15px;margin:0 0 12px">Odwołałeś rezerwację: <strong>${escapeHtml(p.facilityName)}</strong>, ${escapeHtml(when(p.item))}.</p>
+  <p style="font-size:15px;margin:0 0 16px">${escapeHtml(money)}</p>
+  <p style="font-size:13px;color:#5b6168;margin:0">Kod wejścia jest unieważniony. Zamek odrzuci go po najbliższej synchronizacji.</p>`);
+
+  return { subject, text, html };
+}

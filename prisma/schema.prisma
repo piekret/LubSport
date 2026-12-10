@@ -65,8 +65,9 @@ model Reservation {
   orderId     String? // zamówienie z kilku terminów: wspólna płatność i jeden licznik czasu
   accountId   Int? // konto z aplikacji mobilnej; null dla „Zaloguj jako…” w przeglądarce
   account     Account?  @relation(fields: [accountId], references: [id])
-  refund      Int? // zł zwrócone przy odwołaniu przez mieszkańca (src/lib/refund.ts)
+  refund      Int? // zł zwrócone przy odwołaniu: mieszkaniec wg src/lib/refund.ts, szkoła zawsze całość
   cancelledAt DateTime?
+  cancelledBy String? // SZKOLA (blokada dyrektora, S3) | MIESZKANIEC (odwołanie w aplikacji/na stronie)
   createdAt   DateTime  @default(now())
 
   @@index([orderId])

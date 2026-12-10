@@ -1,16 +1,17 @@
-// POST /api/me/reservations/:id/cancel (Authorization: Bearer)
+// POST /api/me/reservations/:id/cancel (Authorization: Bearer z aplikacji albo ciasteczko sesji strony)
 // Mieszkaniec odwołuje swoją opłaconą rezerwację. Zwrot liczy src/lib/refund.ts (100% do 24 h przed, potem coraz mniej).
 // Status → ANULOWANA, więc PIN trafia na listę `revoked` i kłódka odrzuci go po najbliższej synchronizacji.
-import { connection } from "next/server";
-import { accountFromRequest } from "@/lib/auth";
+import { after, connection } from "next/server";
 import { db } from "@/lib/db";
+import { notifyCancelledByResident } from "@/lib/notify";
 import { quoteRefund, startOf } from "@/lib/refund";
 import { expireOverdue, parseId } from "@/lib/reservations";
-import { RES } from "@/lib/status";
+import { currentAccount } from "@/lib/session";
+import { CANCELLED_BY, RES } from "@/lib/status";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/me/reservations/[id]/cancel">) {
   await connection();
-  const account = await accountFromRequest(request);
+  const account = await currentAccount(request);
   if (!account) return Response.json({ error: "Zaloguj się ponownie" }, { status: 401 });
 
   const id = parseId((await ctx.params).id);
@@ -32,9 +33,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/me/reservat
   // updateMany z warunkiem na status: dwa szybkie kliknięcia nie odwołają (i nie zwrócą) dwa razy.
   const done = await db.reservation.updateMany({
     where: { id, status: RES.OPLACONA },
-    data: { status: RES.ANULOWANA, refund: quote.refund, cancelledAt: now },
+    data: { status: RES.ANULOWANA, refund: quote.refund, cancelledAt: now, cancelledBy: CANCELLED_BY.MIESZKANIEC },
   });
   if (done.count === 0) return Response.json({ error: "Tej rezerwacji nie można już odwołać" }, { status: 409 });
+  // Potwierdzenie mailem po odpowiedzi; błąd maila nie cofa odwołania (notify łapie i loguje).
+  after(() => notifyCancelledByResident(id));
 
   return Response.json({
     id,
