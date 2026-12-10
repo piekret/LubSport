@@ -1,7 +1,7 @@
 # LubSport: plan wykonania krok po kroku (24h, 4 osoby)
 
 > Projekt: **LubSport**. Ten plik mówi **co, kto i w jakiej kolejności** robi.
-> Źródło: sesja planowania zespołu (Claude Code). Koncepcja i uzasadnienie były w PLAN.md tamtej sesji; skrót koncepcji jest w [AGENTS.md](../AGENTS.md).
+> Źródło: sesja planowania zespołu (Claude Code). Koncepcja i uzasadnienie: [PLAN.md](PLAN.md); skrót koncepcji jest w [AGENTS.md](../AGENTS.md).
 >
 > **Stan repo:** Faza 2 dla A i C jest już zrobiona (projekt Next.js, Prisma 6 + SQLite, schemat z 1.2, migracja `init`, `src/lib/db.ts`, `src/lib/codes.ts` z testami, seed z danymi D). Zostało: wszystko od Fazy 2 B/D dalej.
 

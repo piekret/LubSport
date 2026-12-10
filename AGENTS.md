@@ -31,8 +31,8 @@ Scenariusze z wyzwania: S1 rezerwacja → płatność → PIN · S2 porzucona p�
 ## Komendy
 
 ```bash
-npm install                 # postinstall uruchamia `prisma generate`
-cp .env.example .env        # pierwszy raz (na Windows PowerShell: Copy-Item .env.example .env)
+cp .env.example .env        # NAJPIERW, przed npm install (Windows PowerShell: Copy-Item .env.example .env)
+npm install                 # postinstall uruchamia `prisma generate`, które bez .env (DATABASE_URL) kończy się błędem
 npm run db:migrate          # prisma migrate dev (tworzy prisma/dev.db i uruchamia seed)
 npm run dev                 # http://localhost:3000
 npm run dev:lan             # nasłuch na 0.0.0.0, tablet otwiera http://<IP-laptopa>:3000/lock/orlik-husarska-brama

@@ -10,8 +10,8 @@ Projekt na hackathon „Sport po dzwonku” (MOSiR Lublin × Techni Schools).
 Wymagany Node.js 20+.
 
 ```bash
+cp .env.example .env     # NAJPIERW: bez .env `npm install` się wywali
 npm install
-cp .env.example .env
 npm run db:migrate      # tworzy bazę SQLite i ładuje dane testowe
 npm run dev             # http://localhost:3000
 ```
