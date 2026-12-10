@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useUserName } from "@/lib/use-browser-state";
 
 export default function ResidentHeader({
-  home = "/obiekty",
+  home = "/",
 }: {
   home?: string;
 }) {
@@ -30,7 +30,7 @@ export default function ResidentHeader({
             </span>
           )}
           <Link href="/" className="btn btn-quiet">
-            {name ? "Zmień" : "Zaloguj się"}
+            {name ? "Zmień rolę" : "Zaloguj się"}
           </Link>
         </div>
       </div>
