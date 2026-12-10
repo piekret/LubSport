@@ -2,6 +2,7 @@
 import { useFocusEffect } from "expo-router";
 import { router } from "expo-router";
 import { toDate, toMin } from "@shared/codes";
+import { quoteRefund, startOf } from "@shared/refund";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -85,9 +86,27 @@ export default function Reservations() {
         </Pressable>
       ))}
 
-      {active.map((r) => (
-        <Ticket key={r.id} facilityName={r.facility.name} type={r.facility.type} date={r.date} from={r.from} to={r.to} pin={r.pin!} />
-      ))}
+      {active.map((r) => {
+        const q = quoteRefund(r.price, startOf(r.date, r.from), now);
+        return (
+          <View key={r.id} style={{ gap: 6 }}>
+            <Ticket facilityName={r.facility.name} type={r.facility.type} date={r.date} from={r.from} to={r.to} pin={r.pin!} />
+            {q.ok && (
+              <Pressable
+                onPress={() => router.push(`/odwolaj/${r.id}`)}
+                accessibilityRole="button"
+                style={({ pressed }) => [st.cancel, pressed && { opacity: 0.6 }]}
+              >
+                <Icon name="close-circle-outline" size={18} tint={color.danger} />
+                <T v="label" style={{ color: color.danger, flex: 1 }}>
+                  Odwołaj rezerwację
+                </T>
+                <T v="small">{q.refundPercent === 100 ? "pełny zwrot" : `zwrot ${q.refundPercent}%`}</T>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
 
       {items && active.length === 0 && pending.length === 0 && (
         <View style={[ui.panel, st.empty]}>
@@ -118,7 +137,9 @@ export default function Reservations() {
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <T style={{ fontFamily: font.semibold, fontSize: 15 }}>{r.price} zł</T>
-                  <T v="caption">{STATUS_LABEL[r.status] ?? r.status}</T>
+                  <T v="caption">
+                    {r.refund != null ? `Odwołana · zwrot ${r.refund} zł` : (STATUS_LABEL[r.status] ?? r.status)}
+                  </T>
                 </View>
               </View>
             ))}
@@ -132,5 +153,6 @@ export default function Reservations() {
 const st = StyleSheet.create({
   pending: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderColor: color.warn },
   empty: { alignItems: "center", gap: 6, padding: 24 },
+  cancel: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   row: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
 });

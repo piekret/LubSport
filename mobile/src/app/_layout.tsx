@@ -43,6 +43,7 @@ export default function RootLayout() {
           <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
           <Stack.Screen name="obiekt/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="zamowienie/[id]" options={{ animation: "slide_from_bottom", gestureEnabled: false }} />
+          <Stack.Screen name="odwolaj/[id]" options={{ presentation: "modal" }} />
           <Stack.Screen name="pinpad" options={{ animation: "none" }} />
         </Stack>
       </AuthProvider>

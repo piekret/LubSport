@@ -51,21 +51,23 @@ model SchoolBlock {
 }
 
 model Reservation {
-  id         Int      @id @default(autoincrement())
-  facilityId String
-  facility   Facility @relation(fields: [facilityId], references: [id])
-  userName   String
-  date       String // "2026-12-15"
-  from       String // "19:00"
-  to         String // "20:00"
-  price      Int
-  status     String // OCZEKUJE | OPLACONA | WYGASLA | ANULOWANA | ZAKONCZONA
-  expiresAt  DateTime
-  pin        String? // powstaje DOPIERO po płatności
-  orderId    String? // zamówienie z kilku terminów: wspólna płatność i jeden licznik czasu
-  accountId  Int? // konto z aplikacji mobilnej; null dla „Zaloguj jako…” w przeglądarce
-  account    Account? @relation(fields: [accountId], references: [id])
-  createdAt  DateTime @default(now())
+  id          Int       @id @default(autoincrement())
+  facilityId  String
+  facility    Facility  @relation(fields: [facilityId], references: [id])
+  userName    String
+  date        String // "2026-12-15"
+  from        String // "19:00"
+  to          String // "20:00"
+  price       Int
+  status      String // OCZEKUJE | OPLACONA | WYGASLA | ANULOWANA | ZAKONCZONA
+  expiresAt   DateTime
+  pin         String? // powstaje DOPIERO po płatności
+  orderId     String? // zamówienie z kilku terminów: wspólna płatność i jeden licznik czasu
+  accountId   Int? // konto z aplikacji mobilnej; null dla „Zaloguj jako…” w przeglądarce
+  account     Account?  @relation(fields: [accountId], references: [id])
+  refund      Int? // zł zwrócone przy odwołaniu przez mieszkańca (src/lib/refund.ts)
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
 
   @@index([orderId])
   @@index([accountId])

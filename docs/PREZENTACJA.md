@@ -40,7 +40,8 @@ iPad stoi na stole przodem do jury (najlepiej na stojaku). Kłódka jest powięk
 | 4:20 | Paweł | **/dyrektor:** blokada na sobotę → odwołana rezerwacja mieszkańca (**S3**) | Szkoła zmienia plan, a system sam odwołuje kolidujące rezerwacje i daje znać mieszkańcowi. |
 | 4:45 | Paweł | slajd końcowy | *„Wchodzisz bez kluczy, szkoła śpi spokojnie, a kod działa nawet bez zasięgu.”* |
 
-Jeśli zostaje czas: **trener (S4)**, menu → „Wtorek 18:30 (klub)” → stały PIN klubu otwiera; „+1 dzień” → ten sam PIN już nie.
+Jeśli zostaje czas: **odwołanie** na telefonie (Rezerwacje → „Odwołaj rezerwację”): wykres pokazuje, że do 24 h przed wraca 100%, a potem z każdą godziną coraz mniej. Odwołany PIN kłódka odrzuci po synchronizacji.
+Albo **trener (S4)**, menu → „Wtorek 18:30 (klub)” → stały PIN klubu otwiera; „+1 dzień” → ten sam PIN już nie.
 
 ## Plan B
 
