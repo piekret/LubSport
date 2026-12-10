@@ -8,12 +8,13 @@ const db = new PrismaClient();
 
 const secret = () => randomBytes(16).toString("hex");
 
+// Współrzędne: przybliżone punkty w dzielnicach Lublina (mapa w aplikacji mobilnej).
 const facilities = [
-  { id: "basen-1", name: "Basen", type: "basen", school: "Szkoła Podstawowa A", pricePerHour: 25 },
-  { id: "orlik-husarska", name: "Orlik przy Husarskiej", type: "orlik", school: "Szkoła Podstawowa B", pricePerHour: 80 },
-  { id: "orlik-2", name: "Orlik 2", type: "orlik", school: "Szkoła Podstawowa C", pricePerHour: 80 },
-  { id: "sala-1", name: "Sala gimnastyczna 1", type: "sala", school: "Szkoła Podstawowa D", pricePerHour: 100 },
-  { id: "sala-2", name: "Sala gimnastyczna 2", type: "sala", school: "Szkoła Podstawowa E", pricePerHour: 100 },
+  { id: "basen-1", name: "Basen", type: "basen", school: "Szkoła Podstawowa A", pricePerHour: 25, district: "LSM", lat: 51.2392, lng: 22.5312 },
+  { id: "orlik-husarska", name: "Orlik przy Husarskiej", type: "orlik", school: "Szkoła Podstawowa B", pricePerHour: 80, district: "Czechów", lat: 51.2671, lng: 22.5468 },
+  { id: "orlik-2", name: "Orlik 2", type: "orlik", school: "Szkoła Podstawowa C", pricePerHour: 80, district: "Felin", lat: 51.2297, lng: 22.6236 },
+  { id: "sala-1", name: "Sala gimnastyczna 1", type: "sala", school: "Szkoła Podstawowa D", pricePerHour: 100, district: "Śródmieście", lat: 51.2478, lng: 22.5634 },
+  { id: "sala-2", name: "Sala gimnastyczna 2", type: "sala", school: "Szkoła Podstawowa E", pricePerHour: 100, district: "Kalinowszczyzna", lat: 51.2569, lng: 22.5941 },
 ];
 
 // Ścieżki dostępu: jeden PIN otwiera wszystkie zamki swojego obiektu.
