@@ -1,8 +1,10 @@
+"use client";
 // Bilet z kodem wejścia. Właściciel: B (wygląd: C).
 // Tylko wyświetla gotowe dane (nic nie pobiera). Używają go strona płatności (A) i zamówienia (C):
 //   <Bilet pin={r.pin} facilityName={r.facility.name} date={r.date} from={r.from} to={r.to}
 //          locks={r.facility.locks.map((l) => l.name)} finished={r.status === "ZAKONCZONA"} />
 
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { parseDate } from "@/lib/slots";
 
@@ -24,6 +26,33 @@ function dataSlownie(date: string): string {
 export default function Bilet({ pin, facilityName, date, from, to, locks, finished = false }: BiletProps) {
   // PIN w dwóch grupach po 3 cyfry ("246 810"): łatwiej przepisać go z telefonu na klawiaturę zamka.
   const grupy = [pin.slice(0, 3), pin.slice(3)];
+  const [kopia, setKopia] = useState<"ok" | "blad" | null>(null);
+
+  // Napis „Skopiowano” wraca do „Skopiuj kod” po 2 s.
+  useEffect(() => {
+    if (!kopia) return;
+    const t = setTimeout(() => setKopia(null), 2000);
+    return () => clearTimeout(t);
+  }, [kopia]);
+
+  async function skopiuj() {
+    try {
+      await navigator.clipboard.writeText(pin);
+      setKopia("ok");
+    } catch {
+      // Na telefonie przez LAN (http, nie https) navigator.clipboard nie istnieje: stara metoda przez pole tekstowe.
+      const pole = document.createElement("textarea");
+      pole.value = pin;
+      pole.setAttribute("readonly", "");
+      pole.style.position = "fixed";
+      pole.style.opacity = "0";
+      document.body.appendChild(pole);
+      pole.select();
+      const udalo = document.execCommand("copy");
+      pole.remove();
+      setKopia(udalo ? "ok" : "blad");
+    }
+  }
 
   return (
     <section className="panel anim-rise overflow-hidden" aria-label={"Bilet: " + dataSlownie(date) + ", " + from + "–" + to}>
@@ -55,6 +84,15 @@ export default function Bilet({ pin, facilityName, date, from, to, locks, finish
           <span className="inline-block w-[0.35em]" aria-hidden="true" />
           {grupy[1]}
         </p>
+        {!finished && (
+          <button type="button" className="btn btn-secondary mt-4" onClick={skopiuj}>
+            {kopia === "ok" && <Icon name="check" aria-hidden="true" className="text-ok" />}
+            {kopia === "ok" ? "Skopiowano" : kopia === "blad" ? "Nie udało się skopiować" : "Skopiuj kod"}
+          </button>
+        )}
+        <span className="sr-only" role="status">
+          {kopia === "ok" ? "Kod skopiowany do schowka" : ""}
+        </span>
       </div>
 
       {/* Perforacja: przerywana linia z wycięciami po bokach, jak na papierowym bilecie */}
