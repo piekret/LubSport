@@ -1,9 +1,18 @@
 // Kształt danych API operatora (endpointy: osoba D, ekran /operator: osoba C).
 // Jeśli zmieniasz odpowiedź endpointu, zmień też typ tutaj, wtedy TypeScript pokaże, co poprawić na ekranie.
 
-/** GET /api/operator/overview (bez Facility.secret!) */
+/** GET /api/operator/overview zwraca tablicę obiektów (bez Facility.secret!). */
 export interface OperatorOverview {
   facilities: OperatorFacility[];
+}
+
+/** Przyjmuje odpowiedź overview w postaci tablicy (API D) albo { facilities }; null, gdy kształt jest inny. */
+export function toOverview(data: unknown): OperatorOverview | null {
+  if (Array.isArray(data)) return { facilities: data as OperatorFacility[] };
+  if (data && typeof data === "object" && Array.isArray((data as OperatorOverview).facilities)) {
+    return data as OperatorOverview;
+  }
+  return null;
 }
 
 export interface OperatorFacility {
