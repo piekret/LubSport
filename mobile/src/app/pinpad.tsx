@@ -62,6 +62,7 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [net, setNet] = useState<Net>("ok");
   const [menu, setMenu] = useState(false);
+  const [clockOpen, setClockOpen] = useState(false);
   const [, setTick] = useState(0);
   const stateRef = useRef<LockState | null>(null);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -246,7 +247,8 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
 
   // Rozmiar: urządzenie wypełnia iPada (w pionie i w poziomie), żeby jury widziało je z daleka.
   // Wysokość urządzenia to ok. 1,4 × szerokość, stąd dzielnik.
-  const deviceW = Math.min(width - 28, (height - insets.top - insets.bottom - 44) / 1.4, 900);
+  // 44 = stopka, 62 = pasek prowadzącego nad kłódką.
+  const deviceW = Math.min(width - 28, (height - insets.top - insets.bottom - 44 - 62) / 1.4, 900);
   const sc = deviceW / 520; // skala względem projektu bazowego
   const keyH = Math.max(64, deviceW * 0.19);
   const sm = { fontSize: 13 * sc, lineHeight: 17 * sc };
@@ -255,6 +257,35 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
 
   return (
     <View style={[st.room, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {/* Pasek prowadzącego (prawy górny róg, poza kłódką): zdjęcie blokady i zegar demo. */}
+      <View style={[st.hostBar, { width: deviceW }]}>
+        <Pressable
+          onPress={() => {
+            setEntry("");
+            update((s) => ({ ...s, lockedUntil: null, failCount: 0 }));
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Odblokuj klawiaturę kłódki"
+          style={({ pressed }) => [st.hostBtn, lockedFor > 0 && st.hostBtnAlert, pressed && { opacity: 0.7 }]}
+        >
+          <Icon name="lock-open-outline" size={18} tint={lockedFor > 0 ? "#fff" : "#c9cdd2"} />
+          <T style={[st.hostBtnText, lockedFor > 0 && { color: "#fff" }]}>Odblokuj</T>
+        </Pressable>
+        <Pressable
+          onPress={() => setClockOpen(true)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Godzina kłódki: ${DAYS[now.getDay()]} ${toHHMM(now.getHours() * 60 + now.getMinutes())}. Zmień`}
+          style={({ pressed }) => [st.hostBtn, clockShifted && st.hostBtnShifted, pressed && { opacity: 0.7 }]}
+        >
+          <Icon name="time-outline" size={18} tint={clockShifted ? "#16191d" : "#c9cdd2"} />
+          <T style={[st.hostBtnText, { fontFamily: font.monoBold }, clockShifted && { color: "#16191d" }]}>
+            {DAYS[now.getDay()]} {toHHMM(now.getHours() * 60 + now.getMinutes())}
+          </T>
+        </Pressable>
+      </View>
+
       <Animated.View
         style={[
           st.device,
@@ -389,6 +420,15 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
         </T>
       </View>
 
+      <ClockSheet
+        visible={clockOpen}
+        now={now}
+        shifted={clockShifted}
+        lastWindow={lastWindow}
+        onClose={() => setClockOpen(false)}
+        update={update}
+      />
+
       <ServiceMenu
         visible={menu}
         state={state}
@@ -404,6 +444,127 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
 }
 
 type PinWindow = { date: string; from: string; to: string };
+
+/** Przestaw zegar demo kłódki tak, żeby „teraz” było `target`. */
+function setClock(update: (fn: (s: LockState) => LockState) => void, target: Date) {
+  const offset = target.getTime() - Date.now();
+  update((s) => ({ ...s, clockOffsetMs: offset }));
+}
+
+const CLOCK_HOURS = Array.from({ length: 17 }, (_, i) => i + 6); // 06:00 … 22:00
+
+// ——— zegar demo (prawy górny róg) ——————————————————————————————————————
+// Na prezentacji rezerwacja bywa na inną godzinę niż ta na sali: wybierz dzień i godzinę z biletu,
+// a kłódka ustawi się na 5 min po jej początku, więc PIN z biletu otworzy.
+
+function ClockSheet({
+  visible,
+  now,
+  shifted,
+  lastWindow,
+  onClose,
+  update,
+}: {
+  visible: boolean;
+  now: Date;
+  shifted: boolean;
+  lastWindow: PinWindow | null;
+  onClose: () => void;
+  update: (fn: (s: LockState) => LockState) => void;
+}) {
+  const real = new Date();
+  const days = Array.from({ length: 7 }, (_, i) => new Date(real.getFullYear(), real.getMonth(), real.getDate() + i));
+  const nowDate = toDate(now);
+  const selected = days.find((d) => toDate(d) === nowDate) ?? days[0];
+  const at = (day: Date, hh: number, mm: number) =>
+    setClock(update, new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm));
+  const shift = (ms: number) => update((s) => ({ ...s, clockOffsetMs: s.clockOffsetMs + ms }));
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="formSheet" onRequestClose={onClose}>
+      <ScrollView style={{ flex: 1, backgroundColor: color.canvas }} contentContainerStyle={{ padding: 24, gap: 20 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <T v="title">Godzina kłódki</T>
+          <Button title="Gotowe" onPress={onClose} />
+        </View>
+        <T v="body">
+          Kłódka myśli, że jest {dayLabel(nowDate)}, {toHHMM(now.getHours() * 60 + now.getMinutes())}
+          {shifted ? " (zegar demo)." : " (czas rzeczywisty)."}
+        </T>
+
+        {lastWindow && (
+          <Button
+            title={`Na termin ostatniego kodu: ${dayLabel(lastWindow.date)}, ${lastWindow.from}`}
+            icon="ticket-outline"
+            onPress={() => {
+              const [y, mo, d] = lastWindow.date.split("-").map(Number);
+              const [hh, mm] = lastWindow.from.split(":").map(Number);
+              setClock(update, new Date(y, mo - 1, d, hh, mm + 5));
+              onClose();
+            }}
+          />
+        )}
+
+        <Section title="Dzień">
+          <View style={st.wrap}>
+            {days.map((d) => {
+              const on = toDate(d) === toDate(selected);
+              return (
+                <Pressable
+                  key={toDate(d)}
+                  onPress={() => at(d, now.getHours(), now.getMinutes())}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={[st.chip, on && st.chipOn]}
+                >
+                  <T v="label" style={on ? { color: "#fff" } : undefined}>
+                    {dayLabel(toDate(d), real)}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Section>
+
+        <Section title="Godzina z biletu" lead="Ustawia 5 min po pełnej godzinie, żeby PIN na tę godzinę od razu zadziałał.">
+          <View style={st.wrap}>
+            {CLOCK_HOURS.map((h) => {
+              const on = now.getHours() === h && toDate(now) === toDate(selected);
+              return (
+                <Pressable
+                  key={h}
+                  onPress={() => {
+                    at(selected, h, 5);
+                    onClose();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ustaw ${h}:05`}
+                  style={[st.chip, st.hourChip, on && st.chipOn]}
+                >
+                  <T style={[st.hourText, on && { color: "#fff" }]}>{String(h).padStart(2, "0")}:00</T>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={[st.wrap, { marginTop: 8 }]}>
+            <Button title="−15 min" kind="secondary" onPress={() => shift(-15 * 60_000)} />
+            <Button title="+15 min" kind="secondary" onPress={() => shift(15 * 60_000)} />
+          </View>
+        </Section>
+
+        <Button
+          title="Czas rzeczywisty"
+          kind="secondary"
+          icon="refresh"
+          onPress={() => {
+            update((s) => ({ ...s, clockOffsetMs: 0 }));
+            onClose();
+          }}
+        />
+      </ScrollView>
+    </Modal>
+  );
+}
 
 // ——— menu serwisowe (dla prowadzącego demo) ———————————————————————————
 
@@ -639,6 +800,34 @@ const st = StyleSheet.create({
   keyPressed: { transform: [{ translateY: 3 }], borderBottomWidth: 2, opacity: 0.9 },
   keyText: { fontFamily: font.semibold, color: "#eef0f2" },
   foot: { flexDirection: "row", alignItems: "center", gap: 8, opacity: 0.8 },
+  hostBar: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
+  hostBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "#3b4046",
+    backgroundColor: color.housing,
+  },
+  hostBtnShifted: { backgroundColor: "#f2c14e", borderColor: "#f2c14e" },
+  hostBtnAlert: { backgroundColor: "#c8372b", borderColor: "#c8372b" },
+  hostBtnText: { fontFamily: font.semibold, fontSize: 16, color: "#eef0f2" },
+  chip: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipOn: { backgroundColor: color.ink, borderColor: color.ink },
+  hourChip: { minWidth: 84 },
+  hourText: { fontFamily: font.monoBold, fontSize: 17, color: color.ink },
   netDot: { width: 8, height: 8, borderRadius: 4 },
   footText: { fontFamily: font.medium, fontSize: 13, color: "#8a929a" },
   section: { backgroundColor: color.surface, borderRadius: 12, borderWidth: 1, borderColor: color.line, padding: 18, gap: 4 },
