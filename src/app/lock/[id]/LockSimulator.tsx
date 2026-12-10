@@ -4,7 +4,7 @@
 // więc przy wyłączonym „Zasięgu” kłódka dalej otwiera. Serwer jest potrzebny tylko do synchronizacji.
 import { useEffect, useRef, useState } from "react";
 import { BatteryIcon, Icon } from "@/components/ui/Icon";
-import { toDate, toHHMM } from "@/lib/codes";
+import { findPinWindow, toDate, toHHMM } from "@/lib/codes";
 import { plural } from "@/lib/operator";
 import {
   applySync,
@@ -60,6 +60,13 @@ function beep(freqs: number[], duration = 0.12) {
 
 // ——— zegar demo ————————————————————————————————————————————
 const DAY_NAMES = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+/** "2026-12-11" + "15:00" → Date w czasie lokalnym. */
+const dateAt = (date: string, hhmm: string) => {
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, min] = hhmm.split(":").map(Number);
+  return new Date(y, m - 1, d, h, min);
+};
 const fmtDay = (d: Date) => `${DAY_NAMES[d.getDay()]} ${d.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" })}`;
 const fmtTime = (d: Date) => d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const toInputValue = (d: Date) => `${toDate(d)}T${toHHMM(d.getHours() * 60 + d.getMinutes())}`;
@@ -95,6 +102,8 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [clockInput, setClockInput] = useState(() => toInputValue(lockNow(state)));
   const [panelOpen, setPanelOpen] = useState(true);
+  // Podpowiedź tylko dla prowadzącego demo (panel, nie wyświetlacz): na jaki termin jest wpisany kod.
+  const [hint, setHint] = useState<{ pin: string; date: string; from: string; to: string } | null>(null);
 
   const stateRef = useRef(state);
   const syncing = useRef(false);
@@ -171,9 +180,18 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
       if (result.ok) {
         beep([880, 1320]);
         showFeedback({ kind: "ok", message: result.message, detail: result.detail });
+        setHint(null);
       } else {
         beep([220], 0.4);
         showFeedback({ kind: "err", message: result.message });
+        // Kłódka mówi tylko „Kod nieważny” (nie zdradza złodziejowi, na kiedy kod działa).
+        // Panel demo sprawdza, czy to prawdziwy kod na inny termin, i podpowiada, jak przestawić zegar.
+        const config = stateRef.current.config;
+        const window =
+          result.message === "Kod nieważny" && config
+            ? findPinWindow({ secret: config.secret, facilityId: config.facilityId, pin: input, around: lockNow(stateRef.current) })
+            : null;
+        setHint(window ? { pin: input, ...window } : null);
       }
       return;
     }
@@ -205,6 +223,7 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
     // Przestawienie zegara to czynność serwisowa: zdejmuje też blokadę klawiatury,
     // żeby na demo dało się przejść do kolejnego scenariusza.
     setState((s) => ({ ...s, clockOffsetMs: d.getTime() - Date.now(), lockedUntil: null, failCount: 0 }));
+    setHint(null);
     setClockInput(toInputValue(d));
     setRealNow(Date.now()); // bez tego wyświetlacz przez chwilę pokazuje sekundę wcześniej
   }
@@ -379,6 +398,22 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
 
             {/* Zegar */}
             <div className="px-4 py-4">
+              {hint && (
+                <div role="status" className="anim-rise mb-4 rounded-[var(--radius-control)] border border-info/30 bg-info-bg p-3 text-sm text-info">
+                  <p className="font-semibold">Kod {hint.pin} jest na inny termin</p>
+                  <p className="mt-0.5 text-ink-soft">
+                    Działa {fmtDay(dateAt(hint.date, hint.from))}, {hint.from}–{hint.to}. Kłódka o tym nie mówi, żeby nie
+                    podpowiadać złodziejom.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary mt-2"
+                    onClick={() => setClock(new Date(dateAt(hint.date, hint.from).getTime() + 5 * 60_000))}
+                  >
+                    Przestaw zegar na {fmtDay(dateAt(hint.date, hint.from))}, {toHHMM(toMinutes(hint.from) + 5)}
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="clock" className="text-sm font-semibold">Czas w kłódce</label>
                 {state.clockOffsetMs !== 0 && (

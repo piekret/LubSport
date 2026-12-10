@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { generatePin, verifyPin } from "./codes";
+import { findPinWindow, generatePin, verifyPin } from "./codes";
 
 const base = { secret: "s3kret", facilityId: "orlik-husarska", series: [], revoked: [] as string[] };
 const lessons = [{ weekday: 2, from: "08:00", to: "15:00" }]; // wtorek
@@ -35,5 +35,25 @@ describe("codes", () => {
     expect(
       verifyPin({ ...base, revoked: [pin], pin, now: new Date(2026, 11, 15, 19, 10), schoolBlocks: lessons }).ok,
     ).toBe(false);
+  });
+});
+
+describe("findPinWindow", () => {
+  const secret = "s3kret";
+  const around = new Date(2026, 11, 10, 16, 25); // czwartek 10.12, 16:25
+
+  it("znajduje termin kodu z jutra", () => {
+    const pin = generatePin(secret, "basen-1", "2026-12-11", "15:00", "18:00", "jednorazowy");
+    expect(findPinWindow({ secret, facilityId: "basen-1", pin, around })).toEqual({
+      date: "2026-12-11",
+      from: "15:00",
+      to: "18:00",
+    });
+  });
+
+  it("nie zna kodu innego obiektu", () => {
+    const pin = generatePin(secret, "orlik-2", "2026-12-11", "15:00", "18:00", "jednorazowy");
+    const found = findPinWindow({ secret, facilityId: "basen-1", pin, around });
+    expect(found === null || found.from !== "15:00" || found.date !== "2026-12-11").toBe(true);
   });
 });

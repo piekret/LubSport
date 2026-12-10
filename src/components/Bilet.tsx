@@ -1,5 +1,5 @@
-// Bilet z kodem wejścia. Właściciel: B.
-// Tylko wyświetla gotowe dane (nic nie pobiera), żeby A mógł go użyć na stronie płatności:
+// Bilet z kodem wejścia. Właściciel: B (wygląd: C).
+// Tylko wyświetla gotowe dane (nic nie pobiera). Używają go strona płatności (A) i zamówienia (C):
 //   <Bilet pin={r.pin} facilityName={r.facility.name} date={r.date} from={r.from} to={r.to}
 //          locks={r.facility.locks.map((l) => l.name)} finished={r.status === "ZAKONCZONA"} />
 
@@ -26,40 +26,50 @@ export default function Bilet({ pin, facilityName, date, from, to, locks, finish
   const grupy = [pin.slice(0, 3), pin.slice(3)];
 
   return (
-    <section className="panel anim-rise overflow-hidden" aria-label="Bilet">
-      <div className="p-5 text-center">
+    <section className="panel anim-rise overflow-hidden" aria-label={"Bilet: " + dataSlownie(date) + ", " + from + "–" + to}>
+      {/* Część z terminem */}
+      <div className="flex items-start justify-between gap-4 px-5 pt-5">
+        <div>
+          <p className="text-sm text-muted first-letter:uppercase">{dataSlownie(date)}</p>
+          <p className="font-mono text-xl font-semibold">
+            {from}–{to}
+          </p>
+        </div>
+        <span className={"badge " + (finished ? "badge-neutral" : "badge-ok")}>
+          <Icon name={finished ? "clock" : "check"} size={13} />
+          {finished ? "Zakończona" : "Opłacono"}
+        </span>
+      </div>
+
+      {/* Kod wejścia */}
+      <div className="px-5 pt-4 pb-5">
+        <p className="text-sm font-medium text-ink-soft">Kod wejścia</p>
         <p
           className={
-            "flex items-center justify-center gap-2 text-sm font-semibold " + (finished ? "text-muted" : "text-ok")
+            "mt-1 font-mono text-[44px] leading-none font-semibold tracking-[0.1em] " +
+            (finished ? "text-muted line-through" : "")
           }
-        >
-          <Icon name={finished ? "clock" : "check"} aria-hidden="true" />
-          {finished ? "Rezerwacja zakończona" : "Opłacono. Twój kod wejścia"}
-        </p>
-
-        <p
-          className={"mt-3 font-mono text-5xl font-semibold tracking-[0.12em] " + (finished ? "text-muted line-through" : "")}
           aria-label={"Kod wejścia: " + pin.split("").join(" ")}
         >
           {grupy[0]}
-          <span className="inline-block w-[0.4em]" aria-hidden="true" />
+          <span className="inline-block w-[0.35em]" aria-hidden="true" />
           {grupy[1]}
         </p>
       </div>
 
-      {/* Szczegóły jak na bilecie: oddzielone przerywaną linią. */}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-dashed border-line-strong p-5 text-sm">
+      {/* Perforacja: przerywana linia z wycięciami po bokach, jak na papierowym bilecie */}
+      <div className="relative" aria-hidden="true">
+        <div className="mx-4 border-t-2 border-dashed border-line" />
+        <span className="absolute top-1/2 -left-2.5 size-5 -translate-y-1/2 rounded-full border border-line bg-canvas" />
+        <span className="absolute top-1/2 -right-2.5 size-5 -translate-y-1/2 rounded-full border border-line bg-canvas" />
+      </div>
+
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 px-5 pt-4 pb-5 text-sm">
         <dt className="text-muted">Obiekt</dt>
         <dd className="font-semibold">{facilityName}</dd>
-        <dt className="text-muted">Dzień</dt>
-        <dd>{dataSlownie(date)}</dd>
-        <dt className="text-muted">Godziny</dt>
-        <dd>
-          {from}–{to}
-        </dd>
         <dt className="text-muted">Otwiera</dt>
         <dd>
-          <ul className="flex flex-col gap-0.5">
+          <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
             {locks.map((nazwa) => (
               <li key={nazwa} className="flex items-center gap-1.5">
                 <Icon name="lock" size={14} aria-hidden="true" className="text-muted" />
@@ -71,8 +81,9 @@ export default function Bilet({ pin, facilityName, date, from, to, locks, finish
       </dl>
 
       {!finished && (
-        <p className="border-t border-line bg-subtle px-5 py-3 text-xs text-muted">
-          Wpisz kod na klawiaturze zamka. Działa tylko w tym terminie, także gdy zamek nie ma zasięgu.
+        <p className="flex gap-2 border-t border-line bg-subtle px-5 py-3 text-xs text-ink-soft">
+          <Icon name="key" size={15} className="mt-px shrink-0 text-muted" />
+          Wpisz kod na klawiaturze zamka i zatwierdź OK. Działa tylko w tym terminie, także gdy zamek nie ma zasięgu.
         </p>
       )}
     </section>
