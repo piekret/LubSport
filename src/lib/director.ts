@@ -1,0 +1,87 @@
+// Logika panelu dyrektora (bez UI): streszczenie planu szkoły i podgląd kolizji. Właściciel: C (ekran B).
+// Importy względne, bo Vitest nie rozwiązuje aliasu `@/`.
+import { toHHMM, toMin } from "./codes";
+import { overlaps, type Slot } from "./slots";
+
+export interface Block {
+  id: number;
+  facilityId: string;
+  weekday: number | null;
+  date: string | null;
+  from: string;
+  to: string;
+  reason: string;
+}
+
+const WEEKDAY_SHORT = ["pn", "wt", "śr", "cz", "pt", "sb", "nd"];
+
+/** [1,2,3,4,5] → "pn–pt", [1,3,5] → "pn, śr, pt", [3] → "śr". */
+export function weekdaysLabel(days: number[]): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  const runs: number[][] = [];
+  for (const d of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && d === last[last.length - 1] + 1) last.push(d);
+    else runs.push([d]);
+  }
+  return runs
+    .map((r) =>
+      r.length >= 3
+        ? `${WEEKDAY_SHORT[r[0] - 1]}–${WEEKDAY_SHORT[r[r.length - 1] - 1]}`
+        : r.map((d) => WEEKDAY_SHORT[d - 1]).join(", "),
+    )
+    .join(", ");
+}
+
+/** Bloki cotygodniowe zgrupowane po godzinach i powodzie: „pn–pt 08:00–15:00 Lekcje”. */
+export function weeklyPlan(blocks: Block[]): { days: string; from: string; to: string; reason: string }[] {
+  const groups = new Map<string, { days: number[]; from: string; to: string; reason: string }>();
+  for (const b of blocks) {
+    if (b.weekday == null) continue;
+    const key = `${b.from}|${b.to}|${b.reason}`;
+    const g = groups.get(key) ?? { days: [], from: b.from, to: b.to, reason: b.reason };
+    g.days.push(b.weekday);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .sort((a, b) => Math.min(...a.days) - Math.min(...b.days) || a.from.localeCompare(b.from))
+    .map((g) => ({ days: weekdaysLabel(g.days), from: g.from, to: g.to, reason: g.reason }));
+}
+
+/** Jednorazowe blokady od dziś, od najbliższej. */
+export function upcomingEvents(blocks: Block[], today: string): Block[] {
+  return blocks
+    .filter((b): b is Block & { date: string } => b.date != null && b.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.from.localeCompare(b.from));
+}
+
+/**
+ * Które godziny w zakresie [from, to) danego dnia są już zajęte (rezerwacja albo klub)?
+ * Zwraca zlepione przedziały, np. [{from:"10:00", to:"12:00"}]. Godziny szkoły pomijamy: już są zablokowane.
+ */
+export function busyInRange(slots: Slot[], date: string, from: string, to: string): { from: string; to: string }[] {
+  const hits = slots
+    .filter((s) => s.date === date && s.state === "zajety" && overlaps(s.from, s.to, from, to))
+    .map((s) => ({ from: toMin(s.from), to: toMin(s.to) }))
+    .sort((a, b) => a.from - b.from);
+  const merged: { from: number; to: number }[] = [];
+  for (const h of hits) {
+    const last = merged[merged.length - 1];
+    if (last && h.from <= last.to) last.to = Math.max(last.to, h.to);
+    else merged.push({ ...h });
+  }
+  return merged.map((m) => ({ from: toHHMM(m.from), to: toHHMM(m.to) }));
+}
+
+/** Najbliższa sobota po `today` (domyślna data dnia otwartego). */
+export function nextSaturday(today: Date): Date {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  d.setDate(d.getDate() + (((6 - d.getDay() + 7) % 7) || 7));
+  return d;
+}
+
+/** Czy każda godzina z zakresu jest już zajęta przez szkołę (np. tuż po dodaniu tej samej blokady)? */
+export function alreadyBlocked(slots: Slot[], date: string, from: string, to: string): boolean {
+  const inRange = slots.filter((s) => s.date === date && overlaps(s.from, s.to, from, to));
+  return inRange.length > 0 && inRange.every((s) => s.state === "szkola");
+}
