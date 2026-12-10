@@ -33,9 +33,13 @@ Adres API aplikacja zgaduje sama: ten sam komputer co Metro, port 3000 (na emula
 Gdy coś nie gra, ustaw go ręcznie: `EXPO_PUBLIC_API_URL=http://192.168.1.23:3000 npx expo start`.
 Stopka pinpada pokazuje stan sieci i adres, z którym się łączy.
 
+**Z serwerem (VPS) zamiast laptopa:** `EXPO_PUBLIC_API_URL=https://<adres-serwera> npx expo start`.
+Dane i PIN-y idą wtedy z serwera, a laptop serwuje tylko kod aplikacji (Metro). Gdy telefon i laptop są w różnych sieciach,
+dodaj `--tunnel`. Aplikacja bez laptopa (własna ikona na iPadzie) wymaga buildu przez EAS i konta Apple Developer.
+
 **Sieć na hackathonie:** Wi-Fi dla gości często blokuje ruch między urządzeniami. Wtedy laptop i iPad podłączcie do hotspotu z telefonu.
 
-## Maile (kod potwierdzający konto)
+## Maile (kod potwierdzający konto, opcjonalny)
 
 Wysyła je backend przez [Resend](https://resend.com). W głównym `.env`:
 
@@ -44,7 +48,7 @@ RESEND_API_KEY=re_...
 MAIL_FROM="LubSport <lubsport@twoja-domena.pl>"
 ```
 
-Bez klucza kod wypisuje się w konsoli `npm run dev:lan` (`[mail] RESEND_API_KEY nieustawiony…`).
+Bez klucza (albo z `EMAIL_VERIFICATION=off`) kodu nie ma: konto jest aktywne od razu po „Załóż konto”.
 
 ## Pinpad: obsługa
 

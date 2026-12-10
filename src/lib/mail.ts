@@ -11,6 +11,18 @@ export type Mail = {
 
 export class MailError extends Error {}
 
+/**
+ * Czy nowe konto musi potwierdzić adres kodem z maila. EMAIL_VERIFICATION=on|off w .env.
+ * Domyślnie (puste): tylko gdy jest RESEND_API_KEY. Bez klucza kod nie dotarłby do nikogo,
+ * więc konto jest aktywne od razu po rejestracji (demo, serwer bez skonfigurowanej poczty).
+ */
+export function emailVerificationRequired(): boolean {
+  const flag = process.env.EMAIL_VERIFICATION?.trim().toLowerCase();
+  if (flag === "off") return false;
+  if (flag === "on") return true;
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
 const RESEND_URL = "https://api.resend.com/emails";
 
 /** Do wstawiania danych użytkownika (nazwy, e-maile) do HTML maila. */

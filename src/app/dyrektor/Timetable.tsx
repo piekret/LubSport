@@ -231,7 +231,7 @@ export default function Timetable({
                   slot?.state === "zajety"
                     ? "rezerwacja"
                     : slot?.state === "szkola"
-                      ? "szkoła"
+                      ? "zajęte"
                       : "wolne";
                 return (
                   <button

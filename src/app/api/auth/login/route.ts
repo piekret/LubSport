@@ -1,9 +1,11 @@
 // POST /api/auth/login {email, password} → {token, account}
 // Niepotwierdzone konto: 403 {needsVerification: true} i nowy kod na maila.
+// Bez potwierdzania maili (emailVerificationRequired) takie konto zostaje potwierdzone przy logowaniu.
 import { connection } from "next/server";
 import { normalizeEmail } from "@/lib/account";
 import { createSession, issueVerifyCode, publicAccount, verifyPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { emailVerificationRequired } from "@/lib/mail";
 import { authLimiter, tooManyAttempts } from "@/lib/rate-limit";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
@@ -20,10 +22,13 @@ export async function POST(request: Request) {
   const limit = authLimiter.check(key);
   if (!limit.ok) return tooManyAttempts(limit.retryAfterSec);
 
-  const account = await db.account.findUnique({ where: { email } });
+  let account = await db.account.findUnique({ where: { email } });
   if (!account || !(await verifyPassword(password, account.passwordHash))) {
     authLimiter.hit(key);
     return error("Nieprawidłowy e-mail lub hasło", 401);
+  }
+  if (!account.verifiedAt && !emailVerificationRequired()) {
+    account = await db.account.update({ where: { id: account.id }, data: { verifiedAt: new Date() } });
   }
   if (!account.verifiedAt) {
     authLimiter.hit(key); // wysyła nowy kod mailem

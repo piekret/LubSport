@@ -1,9 +1,12 @@
-// POST /api/auth/register {email, password} → 201 {email, needsVerification: true}
-// Konto powstaje niepotwierdzone; na adres idzie 6-cyfrowy kod (POST /api/auth/verify).
+// POST /api/auth/register {email, password}
+// Z potwierdzaniem maila (emailVerificationRequired): 201 {email, needsVerification: true}, konto czeka
+// na 6-cyfrowy kod z maila (POST /api/auth/verify).
+// Bez potwierdzania: 201 {email, needsVerification: false, token, account}, konto aktywne od razu i zalogowane.
 import { connection } from "next/server";
 import { normalizeEmail, passwordProblem } from "@/lib/account";
-import { hashPassword, issueVerifyCode } from "@/lib/auth";
+import { createSession, hashPassword, issueVerifyCode, publicAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { emailVerificationRequired } from "@/lib/mail";
 import { authLimiter, tooManyAttempts } from "@/lib/rate-limit";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
@@ -23,6 +26,19 @@ export async function POST(request: Request) {
   if (existing?.verifiedAt) return error("Konto z tym adresem już istnieje. Zaloguj się", 409);
 
   const passwordHash = await hashPassword(body.password);
+
+  if (!emailVerificationRequired()) {
+    const verified = { passwordHash, verifiedAt: new Date(), codeHash: null, codeExpiresAt: null, codeAttempts: 0 };
+    const account = existing
+      ? await db.account.update({ where: { id: existing.id }, data: verified })
+      : await db.account.create({ data: { email, ...verified } });
+    const token = await createSession(account.id);
+    return Response.json(
+      { email, needsVerification: false, token, account: publicAccount(account) },
+      { status: existing ? 200 : 201 },
+    );
+  }
+
   const account = existing
     ? await db.account.update({ where: { id: existing.id }, data: { passwordHash } })
     : await db.account.create({ data: { email, passwordHash } });

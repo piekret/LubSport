@@ -33,6 +33,11 @@ export function weekdaysLabel(days: number[]): string {
     .join(", ");
 }
 
+/** Napis w kalendarzu dla cotygodniowego planu szkoły: „Zajęte” zamiast „Lekcje” (inne powody, np. SKS, bez zmian). */
+export function weeklyLabel(reason: string): string {
+  return reason.trim().toLowerCase() === "lekcje" ? "Zajęte" : reason;
+}
+
 /** Bloki cotygodniowe zgrupowane po godzinach i powodzie: „pn–pt 08:00–15:00 Lekcje”. */
 export function weeklyPlan(blocks: Block[]): { days: string; from: string; to: string; reason: string }[] {
   const groups = new Map<string, { days: number[]; from: string; to: string; reason: string }>();
@@ -45,7 +50,7 @@ export function weeklyPlan(blocks: Block[]): { days: string; from: string; to: s
   }
   return [...groups.values()]
     .sort((a, b) => Math.min(...a.days) - Math.min(...b.days) || a.from.localeCompare(b.from))
-    .map((g) => ({ days: weekdaysLabel(g.days), from: g.from, to: g.to, reason: g.reason }));
+    .map((g) => ({ days: weekdaysLabel(g.days), from: g.from, to: g.to, reason: weeklyLabel(g.reason) }));
 }
 
 /** Jednorazowe blokady od dziś, od najbliższej. */
@@ -171,7 +176,8 @@ export function dayRuns(slots: Slot[], blocks: Block[], date: string): Run[] {
         label = block.reason;
       } else {
         kind = "lekcje";
-        label = blocks.find((b) => b.weekday === wd && overlaps(b.from, b.to, s.from, s.to))?.reason ?? "Szkoła";
+        const weekly = blocks.find((b) => b.weekday === wd && overlaps(b.from, b.to, s.from, s.to));
+        label = weekly ? weeklyLabel(weekly.reason) : "Zajęte";
       }
     } else if (s.state === "zajety") {
       kind = "rezerwacja";

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Załóż konto · LubSport" };
 
 export default function Rejestracja() {
   return (
-    <KontoShell title="Załóż konto" lead="Wystarczy e-mail i hasło. Wyślemy Ci kod, żeby potwierdzić adres.">
+    <KontoShell title="Załóż konto" lead="Wystarczy e-mail i hasło.">
       <Suspense fallback={<p className="text-sm text-muted">Wczytywanie…</p>}>
         <RegisterForm />
       </Suspense>

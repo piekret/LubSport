@@ -448,7 +448,7 @@ export default function DirectorPanel() {
                 className="hatch size-4 rounded-[3px] border border-line-strong"
                 aria-hidden
               />
-              Lekcje
+              Zajęte
             </span>
             <span className="flex items-center gap-2">
               <span className="size-4 rounded-[3px] bg-board" aria-hidden />

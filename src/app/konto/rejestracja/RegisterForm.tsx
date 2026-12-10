@@ -1,7 +1,10 @@
 "use client";
-// Formularz rejestracji: POST /api/auth/register {email, password} → kod na maila → /konto/kod?email=…
-// Hasło zostaje w pamięci karty (src/lib/konto.ts), żeby po wpisaniu kodu od razu zalogować.
+// Formularz rejestracji: POST /api/auth/register {email, password}.
+// Serwer z potwierdzaniem maili: kod na maila → /konto/kod?email=… Hasło zostaje w pamięci karty
+// (src/lib/konto.ts), żeby po wpisaniu kodu od razu zalogować.
+// Serwer bez potwierdzania (needsVerification: false): konto jest aktywne, logujemy od razu.
 import Link from "next/link";
+import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { MIN_PASSWORD } from "@/lib/account";
@@ -28,7 +31,16 @@ export default function RegisterForm() {
         body: JSON.stringify({ email, password: haslo }),
       });
       if (res.ok) {
-        const body = (await res.json()) as { email: string };
+        const body = (await res.json()) as { email: string; needsVerification?: boolean; token?: string };
+        if (body.needsVerification === false) {
+          // Token jest dla aplikacji mobilnej; strona loguje się ciasteczkiem, więc tę sesję od razu kasujemy.
+          if (body.token) {
+            fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${body.token}` } }).catch(() => {});
+          }
+          const login = await signIn("haslo", { email: body.email, password: haslo, redirect: false });
+          router.replace(login?.error ? withNext("/konto/logowanie", next, { email: body.email }) : (next ?? "/obiekty"));
+          return;
+        }
         rememberPassword(body.email, haslo);
         router.push(withNext("/konto/kod", next, { email: body.email, nowy: "1" }));
         return;
@@ -83,7 +95,7 @@ export default function RegisterForm() {
           </Komunikat>
         )}
         <button type="submit" className="btn btn-primary mt-1 h-11" disabled={trwa || !email || brakuje > 0}>
-          {trwa ? "Wysyłam kod…" : "Wyślij kod na e-mail"}
+          {trwa ? "Zakładam konto…" : "Załóż konto"}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
