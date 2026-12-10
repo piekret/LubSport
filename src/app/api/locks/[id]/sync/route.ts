@@ -2,8 +2,10 @@
 // Kłódka wysyła zdarzenia z kolejki i poziom baterii, dostaje sekret obiektu,
 // plan szkoły, kody cykliczne i listę unieważnionych PIN-ów.
 // To JEDYNE miejsce, które zwraca Facility.secret (AGENTS.md, zasada 9).
+import { processEvents } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { parseSyncRequest, type SyncResponse } from "@/lib/lock";
+import { RES } from "@/lib/status";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/sync">) {
   const { id } = await ctx.params;
@@ -22,14 +24,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/
 
   const battery = req.battery ?? lock.battery;
 
-  // TODO(D): gdy będzie gotowe src/lib/alerts.ts, zastąpić ten blok wywołaniem
-  //   await processEvents(lock.id, req.events, battery)
-  // (zapis zdarzeń + alerty ZGADYWANIE_KODU i NISKA_BATERIA).
-  if (req.events.length > 0) {
-    await db.event.createMany({
-      data: req.events.map((e) => ({ lockId: lock.id, type: e.type, detail: e.detail, at: new Date(e.at) })),
-    });
-  }
+  // Zapis zdarzeń + alerty ZGADYWANIE_KODU (blokada) i NISKA_BATERIA (< 20%). Logika: D.
+  await processEvents(lock.id, req.events, battery);
 
   await db.lock.update({ where: { id: lock.id }, data: { battery, lastSyncAt: new Date() } });
 
@@ -37,7 +33,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/
     db.schoolBlock.findMany({ where: { facilityId: lock.facilityId } }),
     db.series.findMany({ where: { facilityId: lock.facilityId } }),
     db.reservation.findMany({
-      where: { facilityId: lock.facilityId, status: "ANULOWANA", pin: { not: null } },
+      where: { facilityId: lock.facilityId, status: RES.ANULOWANA, pin: { not: null } },
       select: { pin: true },
     }),
   ]);
