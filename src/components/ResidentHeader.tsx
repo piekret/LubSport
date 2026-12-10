@@ -26,9 +26,10 @@ export default function ResidentHeader({
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link href={home} className="flex items-center gap-3" aria-label="LubSport, strona startowa">
+        <Link href={home} className="flex shrink-0 items-center gap-3" aria-label="LubSport, strona startowa">
           <Logo height={30} priority />
-          <span className="text-[17px] font-bold tracking-tight">LubSport</span>
+          {/* Na telefonie samo logo: z nazwą pasek nie mieści linków i adresu e-mail. */}
+          <span className="hidden text-[17px] font-bold tracking-tight sm:inline">LubSport</span>
           <span className="hidden text-sm text-muted lg:inline">MOSiR Lublin</span>
         </Link>
         <nav className="ml-auto flex min-w-0 items-center gap-1" aria-label="Konto">
