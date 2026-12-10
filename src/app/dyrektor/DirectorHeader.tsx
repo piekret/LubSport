@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { logout, useAccount } from "@/lib/use-account";
+import { Logo } from "@/components/Logo";
 
 export default function DirectorHeader() {
   const { user } = useAccount();
@@ -10,13 +11,8 @@ export default function DirectorHeader() {
     <header className="bg-board text-white">
       <div>
         <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-4 px-5 sm:px-8">
-          <Link href="/dyrektor" className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-md border border-white/40">
-              <Icon name="school" size={20} />
-            </span>
-            <span className="text-[17px] font-bold tracking-tight">
-              LubSport
-            </span>
+          <Link href="/dyrektor" className="flex items-center" aria-label="LubSport, panel placówki">
+            <Logo variant="wordmark-dark" height={26} priority />
           </Link>
           <span className="hidden h-6 w-px bg-white/30 sm:block" aria-hidden />
           <span className="hidden text-[15px] text-white/85 sm:block">

@@ -1,10 +1,12 @@
 // Strona 404: zły adres albo ekran, którego jeszcze nie ma. Zawsze z drogą powrotu na start. Właściciel: B.
 import Link from "next/link";
+import { Logo } from "@/components/Logo";
 
 export default function NieZnaleziono() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 p-4 sm:p-6">
-      <Link href="/" className="self-start text-[17px] font-bold tracking-tight">
+      <Link href="/" className="flex items-center gap-3 self-start text-[17px] font-bold tracking-tight">
+        <Logo height={30} />
         LubSport
       </Link>
       <section className="panel p-5">

@@ -6,6 +6,7 @@ import { quickLoginEnabled } from "@/auth";
 import { FacilityPlan } from "@/components/FacilityPlan";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import StaffLogin from "./StaffLogin";
+import { Logo } from "@/components/Logo";
 
 // To naprawdę sekwencja (rezerwacja → płatność → wejście), stąd numery.
 const KROKI = [
@@ -25,9 +26,7 @@ export default function Start() {
     <main className="mx-auto grid w-full max-w-6xl flex-1 items-start gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:gap-16 lg:py-12">
       <section>
         <p className="flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-md border border-line-strong text-ink">
-            <Icon name="ticket" size={19} />
-          </span>
+          <Logo height={40} priority />
           <span className="text-[17px] font-bold tracking-tight">LubSport</span>
           <span className="text-sm text-muted">MOSiR Lublin</span>
         </p>
