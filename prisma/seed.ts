@@ -1,8 +1,10 @@
 // Dane testowe (docs/KROK_PO_KROKU.md, Faza 2, zadanie D).
 // Uruchamiane przez `npx prisma db seed` i `npm run reset-demo`.
+import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { generatePin, toDate } from "../src/lib/codes";
+import { demoDate, nextSaturdayAfter } from "../src/lib/demo";
 
 const db = new PrismaClient();
 
@@ -34,6 +36,9 @@ const slug = (s: string) =>
 const COACH_PIN = "246810";
 
 async function main() {
+  // Najpierw data demo: zła wartość DEMO_DATE przerywa seed, zanim cokolwiek skasujemy.
+  const demoDay = demoDate(process.env.DEMO_DATE, new Date());
+
   await db.alert.deleteMany();
   await db.event.deleteMany();
   await db.series.deleteMany();
@@ -102,8 +107,36 @@ async function main() {
     });
   }
 
+  // Demo (S1, S3): Anna ma opłacony Orlik w dzień demo i jedną rezerwację odwołaną przez szkołę.
+  // 19:00–20:00, bo w to okno trafia gotowe ustawienie zegara kłódki „Wtorek 19:05”.
+  const orlik = await db.facility.findUniqueOrThrow({ where: { id: "orlik-husarska" } });
+  const ticket = { date: demoDay, from: "19:00", to: "20:00" };
+  const annaPin = generatePin(orlik.secret, orlik.id, ticket.date, ticket.from, ticket.to, "jednorazowy");
+  await db.reservation.create({
+    data: { facilityId: orlik.id, userName: "Anna", ...ticket, price: orlik.pricePerHour, status: "OPLACONA", expiresAt: new Date(), pin: annaPin },
+  });
+
+  // Najbliższa sobota po dniu demo: festyn szkolny na Orliku. Dyrektor dodał go już po opłaconej rezerwacji Anny,
+  // więc ta jest ANULOWANA, a jej PIN trafia do kłódki na listę unieważnionych.
+  const saturday = nextSaturdayAfter(demoDay);
+  await db.schoolBlock.create({ data: { facilityId: orlik.id, date: saturday, from: "10:00", to: "14:00", reason: "Festyn szkolny" } });
+  const cancelled = { date: saturday, from: "11:00", to: "12:00" };
+  await db.reservation.create({
+    data: {
+      facilityId: orlik.id,
+      userName: "Anna",
+      ...cancelled,
+      price: orlik.pricePerHour,
+      status: "ANULOWANA",
+      expiresAt: new Date(),
+      pin: generatePin(orlik.secret, orlik.id, cancelled.date, cancelled.from, cancelled.to, "jednorazowy"),
+    },
+  });
+
   const [nF, nL, nB] = await Promise.all([db.facility.count(), db.lock.count(), db.schoolBlock.count()]);
   console.log(`Seed OK: ${nF} obiektów, ${nL} zamków, ${nB} blokad, PIN trenera KS Siatkarz: ${COACH_PIN}`);
+  console.log(`Demo ${demoDay}: Anna, ${orlik.name} ${ticket.from}–${ticket.to}, PIN ${annaPin}`);
+  console.log(`Festyn szkolny ${saturday} 10:00–14:00 odwołał rezerwację Anny ${cancelled.from}–${cancelled.to}`);
 }
 
 main()
