@@ -112,6 +112,8 @@ model Account {
   codeHash      String? // sha256 6-cyfrowego kodu z maila
   codeExpiresAt DateTime?
   codeAttempts  Int           @default(0)
+  role          String        @default("MIESZKANIEC") // MIESZKANIEC | DYREKTOR | OPERATOR | TRENER
+  clubName      String? // tylko TRENER: klub, którego serie (i PIN) widzi
   createdAt     DateTime      @default(now())
   sessions      Session[]
   reservations  Reservation[]
