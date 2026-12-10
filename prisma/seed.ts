@@ -62,7 +62,7 @@ async function main() {
 
     // Lekcje: pn–pt 08:00–15:00 dla wszystkich obiektów.
     for (let wd = 1; wd <= 5; wd++) {
-      await db.schoolBlock.create({ data: { facilityId: f.id, weekday: wd, from: "08:00", to: "15:00", reason: "Lekcje" } });
+      await db.schoolBlock.create({ data: { facilityId: f.id, weekday: wd, from: "08:00", to: "15:00", reason: "Zajęte" } });
     }
   }
 

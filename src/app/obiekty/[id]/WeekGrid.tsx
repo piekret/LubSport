@@ -44,12 +44,12 @@ const STANY: Record<Stan, { tekst: string; ikona: IconName; klasy: string }> = {
   },
   wybrany: { tekst: "Wybrany", ikona: "check", klasy: "bg-ink text-white" },
   zajety: {
-    tekst: "Zajęty",
+    tekst: "Zarezerwowany",
     ikona: "close",
     klasy: "bg-line/60 text-ink-soft",
   },
   szkola: {
-    tekst: "Lekcje",
+    tekst: "Zajęte",
     ikona: "school",
     klasy: "hatch text-ink-soft ring-1 ring-inset ring-line",
   },

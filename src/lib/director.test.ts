@@ -25,7 +25,7 @@ describe("director", () => {
     blocks.push(block({ weekday: 3, from: "15:00", to: "16:30", reason: "SKS" }));
     blocks.push(block({ date: "2026-12-19", from: "09:00", to: "14:00", reason: "Dzień otwarty" }));
     expect(weeklyPlan(blocks)).toEqual([
-      { days: "pn–pt", from: "08:00", to: "15:00", reason: "Lekcje" },
+      { days: "pn–pt", from: "08:00", to: "15:00", reason: "Zajęte" },
       { days: "śr", from: "15:00", to: "16:30", reason: "SKS" },
     ]);
   });
@@ -119,7 +119,7 @@ describe("director", () => {
     ];
     const runs = dayRuns(slots, blocks, date);
     expect(runs.map((r) => [r.kind, r.label, r.from, r.to, r.start, r.length])).toEqual([
-      ["lekcje", "Lekcje", "08:00", "10:00", 0, 2],
+      ["lekcje", "Zajęte", "08:00", "10:00", 0, 2],
       ["wydarzenie", "Zawody szkolne", "15:00", "17:00", 3, 2],
       ["rezerwacja", "Rezerwacja", "17:00", "19:00", 5, 2],
     ]);

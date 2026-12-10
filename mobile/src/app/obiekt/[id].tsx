@@ -165,7 +165,7 @@ export default function FacilityScreen() {
               <Icon name="school-outline" size={18} tint="#fff" />
               <View style={{ flex: 1 }}>
                 <T v="label" style={{ color: "#fff" }}>
-                  {r.from}–{r.to} · lekcje
+                  {r.from}–{r.to} · zajęte
                 </T>
                 <T v="small" style={{ color: "#cfe0d7" }}>
                   W tym czasie obiekt należy do szkoły
