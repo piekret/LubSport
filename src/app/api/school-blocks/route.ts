@@ -57,6 +57,7 @@ export async function POST(request: Request) {
     if (!facility) return error("Nie ma takiego obiektu", 404);
 
     const block = await tx.schoolBlock.create({ data: { facilityId, date, from, to, reason } });
+    await tx.facility.update({ where: { id: facilityId }, data: { planChangedAt: new Date() } });
 
     const active = await tx.reservation.findMany({
       where: { facilityId, date, status: { in: ACTIVE_STATUSES } },

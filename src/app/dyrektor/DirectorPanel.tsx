@@ -19,6 +19,7 @@ import {
 import { plural } from "@/lib/operator";
 import { addDays, type Slot } from "@/lib/slots";
 import DirectorHeader from "./DirectorHeader";
+import LockSync from "./LockSync";
 import MonthCalendar from "./MonthCalendar";
 import Timetable, { type Selection } from "./Timetable";
 
@@ -365,7 +366,6 @@ export default function DirectorPanel() {
               {facility ? (
                 <>
                   <span className="font-medium text-ink">{facility.name}</span>.
-                  Zamki: {facility.locks.map((l) => l.name).join(", ")}.
                 </>
               ) : (
                 " "
@@ -394,6 +394,9 @@ export default function DirectorPanel() {
               ))}
             </select>
           </label>
+        </div>
+        <div className="mx-auto w-full max-w-[1240px] px-5 pb-6 sm:px-8">
+          <LockSync facilityId={facilityId} />
         </div>
       </div>
 
