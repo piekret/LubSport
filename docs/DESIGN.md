@@ -21,6 +21,12 @@ Nie używamy: gradientów, poświat (`glow`), emoji jako ikon, etykiet WERSALIKA
 
 Kontrast wszystkich par sprawdzony (min. 4,5:1).
 
+**Typy obiektów** (strona mieszkańca): `text-turf`/`bg-turf-bg` (orlik), `text-wood`/`bg-wood-bg` (sala), `text-pool`/`bg-pool-bg` (basen). Używaj przez `facilityTheme(type)` z `src/components/FacilityPlan.tsx`.
+
+## Rysunek obiektu
+
+`<FacilityPlan type="orlik" className="h-28 w-full bg-turf-bg" />` rysuje linie boiska, parkietu albo torów basenu w kolorze typu. To jedyny ozdobny element strony mieszkańca: nagłówek karty obiektu, strony terminów i zamówienia. Nie dokładaj obok niego innych ozdób.
+
 ## Typografia
 
 - **Public Sans**: cały interfejs. Cyfry są tabelaryczne (kolumny się nie rozjeżdżają).
@@ -32,6 +38,7 @@ Kontrast wszystkich par sprawdzony (min. 4,5:1).
 
 - Przyciski: `btn btn-primary` (jedna główna akcja na widok), `btn btn-secondary`, `btn btn-quiet`.
 - `panel`, `badge badge-ok|warn|danger|neutral`, `field` (pola formularzy).
+- `ResidentHeader` (`src/components/ResidentHeader.tsx`): pasek u góry ekranów mieszkańca.
 - Ikony: `<Icon name="lock" />`, `<BatteryIcon level={18} />`. Ikona obok tekstu jest dekoracyjna; przycisk z samą ikoną potrzebuje `aria-label`.
 
 ## Ruch

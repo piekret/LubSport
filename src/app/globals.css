@@ -28,6 +28,15 @@
   --color-info: #2558a8;
   --color-info-bg: #e7eef9;
 
+  /* Typy obiektów (strona mieszkańca): kolor linii na rysunku obiektu i akcent karty.
+     Kontrast tekstu na tle akcentu ≥ 5:1. */
+  --color-turf: #1f6b45; /* orlik: murawa */
+  --color-turf-bg: #e3efe7;
+  --color-wood: #8a5512; /* sala: parkiet */
+  --color-wood-bg: #f5ead6;
+  --color-pool: #1b5d8c; /* basen: woda */
+  --color-pool-bg: #e1edf5;
+
   /* Urządzenie (kłódka) */
   --color-housing: #2b2f34;
   --color-housing-edge: #1d2024;
