@@ -24,6 +24,13 @@ export default function ResidentHeader({
         </Link>
         <div className="ml-auto flex items-center gap-1">
           {name && (
+            <Link href="/moje" className="btn btn-quiet" aria-label="Moje rezerwacje">
+              <Icon name="ticket" size={16} />
+              {/* Na telefonie sama ikona, żeby pasek zmieścił się z imieniem i „Zmień”. */}
+              <span className="hidden sm:inline">Moje rezerwacje</span>
+            </Link>
+          )}
+          {name && (
             <span className="flex items-center gap-1.5 rounded-full bg-subtle px-3 py-1 text-sm font-medium">
               <Icon name="user" size={15} className="text-muted" />
               {name}

@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { toMin } from "@/lib/codes";
-import { writeTransaction } from "@/lib/db";
+import { db, writeTransaction } from "@/lib/db";
+import { toMyReservation } from "@/lib/my-reservations";
 import { expireOverdue, expirySeconds } from "@/lib/reservations";
 import {
   collidesWithReservations,
@@ -13,6 +14,27 @@ import {
 import { ACTIVE_STATUSES, RES } from "@/lib/status";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
+
+// GET /api/reservations?user=Anna → [{id, orderId, status, date, from, to, price, pin, facility:{id,name,locks}}]
+// „Moje rezerwacje” (/moje). PIN tylko przy OPLACONA. Bez `user` nie zwracamy nic, żeby nie wypisać cudzych rezerwacji.
+export async function GET(request: Request) {
+  await connection();
+  await expireOverdue();
+
+  const user = new URL(request.url).searchParams.get("user")?.trim();
+  if (!user) return error("Podaj imię", 400);
+
+  const rows = await db.reservation.findMany({
+    where: { userName: user },
+    orderBy: [{ date: "asc" }, { from: "asc" }],
+    include: {
+      facility: {
+        select: { id: true, name: true, locks: { select: { id: true, name: true }, orderBy: { id: "asc" } } },
+      },
+    },
+  });
+  return Response.json(rows.map(toMyReservation));
+}
 
 // POST /api/reservations {facilityId, date, from, to, userName} → 201 {id, status, expiresAt} | 409 przy kolizji.
 // Serwer nie ufa frontendowi: kolizje ze szkołą, rezerwacjami i klubami sprawdzamy tu ponownie.
