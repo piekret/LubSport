@@ -111,3 +111,39 @@ export function verifyPin(p: {
   }
   return { ok: false, reason: "Kod nieważny" };
 }
+
+/** Godziny, w których można rezerwować obiekt (jak DAY_START/DAY_END w slots.ts). */
+const OPEN_FROM = 6 * 60;
+const OPEN_TO = 22 * 60;
+
+/**
+ * Gdy kod nie pasuje do „teraz”: na jaki termin rezerwacji jest wydany? Kłódka sprawdza to sama (offline),
+ * żeby zamiast „Kod nieważny” powiedzieć „Kod na pt 11.12, 15:00–18:00”. Szuka od dziś, potem kolejne dni
+ * i na końcu dni wcześniejsze. Tylko kody rezerwacji (nie serwisowe), w godzinach otwarcia, okna do 4 h.
+ * Kosztuje ok. 1 000 HMAC na dzień, dlatego wołamy to tylko po nieudanej próbie.
+ */
+export function findPinWindow(p: {
+  secret: string;
+  facilityId: string;
+  pin: string;
+  around: Date;
+  daysAhead?: number;
+  daysBack?: number;
+}): { date: string; from: string; to: string } | null {
+  const ahead = p.daysAhead ?? 7;
+  const back = p.daysBack ?? 1;
+  const offsets = [...Array(ahead + 1).keys(), ...Array.from({ length: back }, (_, i) => -(i + 1))];
+  for (const offset of offsets) {
+    const d = new Date(p.around);
+    d.setDate(d.getDate() + offset);
+    const date = toDate(d);
+    for (let from = OPEN_FROM; from < OPEN_TO; from += STEP) {
+      for (let to = from + STEP; to <= Math.min(from + MAX_LEN, OPEN_TO); to += STEP) {
+        if (generatePin(p.secret, p.facilityId, date, toHHMM(from), toHHMM(to), "jednorazowy") === p.pin) {
+          return { date, from: toHHMM(from), to: toHHMM(to) };
+        }
+      }
+    }
+  }
+  return null;
+}
