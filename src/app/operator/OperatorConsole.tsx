@@ -2,9 +2,12 @@
 // Ekran dyspozytora. Odpytuje API operatora co 3 s.
 // Dopóki endpointy D nie odpowiadają, pokazuje dane przykładowe z wyraźną informacją o tym.
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { facilityTheme } from "@/components/FacilityPlan";
 import { BatteryIcon, Icon } from "@/components/ui/Icon";
+import { logout } from "@/lib/use-account";
+import OperatorMap from "./OperatorMap";
 import {
   isOnline,
   plural,
@@ -162,9 +165,13 @@ type Dialog =
   | { kind: "service"; facility: OperatorFacility; code: IssuedCode }
   | { kind: "simulated"; facility: OperatorFacility; code: IssuedCode };
 
-async function getJson<T>(url: string): Promise<T | null> {
+// Sesja wygasła (12 h) albo konto straciło rolę: wtedy na logowanie, a nie na dane przykładowe.
+const UNAUTHORIZED = Symbol("unauthorized");
+
+async function getJson<T>(url: string): Promise<T | null | typeof UNAUTHORIZED> {
   try {
     const res = await fetch(url, { cache: "no-store" });
+    if (res.status === 401 || res.status === 403) return UNAUTHORIZED;
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
@@ -172,6 +179,7 @@ async function getJson<T>(url: string): Promise<T | null> {
 }
 
 export default function OperatorConsole() {
+  const router = useRouter();
   const [overview, setOverview] = useState<OperatorOverview | null>(null);
   const [alerts, setAlerts] = useState<OperatorAlert[]>([]);
   const [usingMock, setUsingMock] = useState(false);
@@ -191,6 +199,10 @@ export default function OperatorConsole() {
         getJson<unknown>("/api/operator/alerts"),
       ]);
       if (!alive) return;
+      if (rawOverview === UNAUTHORIZED || rawAlerts === UNAUTHORIZED) {
+        router.replace("/#logowanie");
+        return;
+      }
       const o = toOverview(rawOverview);
       const a = Array.isArray(rawAlerts)
         ? (rawAlerts as OperatorAlert[])
@@ -215,7 +227,7 @@ export default function OperatorConsole() {
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -333,12 +345,13 @@ export default function OperatorConsole() {
                   ? "Dane przykładowe"
                   : "Na żywo"}
             </span>
-            <Link
-              href="/"
+            <button
+              type="button"
+              onClick={() => logout()}
               className="rounded-[var(--radius-control)] px-3 py-1.5 font-medium text-white/80 hover:bg-white/10 hover:text-white"
             >
-              Zmień rolę
-            </Link>
+              Wyloguj
+            </button>
           </div>
         </div>
       </header>
@@ -393,6 +406,9 @@ export default function OperatorConsole() {
             tone={lowBattery ? "warn" : "ink"}
           />
         </dl>
+
+        {/* Mapa Lublina ze stanem zamków (pinezki z lat/lng z GET /api/operator/overview) */}
+        {overview !== null && <OperatorMap facilities={facilities} alerts={alerts} now={now} />}
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           {/* Obiekty i zamki */}

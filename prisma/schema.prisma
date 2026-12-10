@@ -105,7 +105,8 @@ model Alert {
   createdAt DateTime @default(now())
 }
 
-/// Konto mieszkańca z aplikacji mobilnej: e-mail + hasło, potwierdzone kodem z maila
+/// Konto: mieszkaniec z aplikacji mobilnej (e-mail + hasło, potwierdzone kodem z maila)
+/// albo personel logujący się na stronie (dyrektor, operator, trener; konta z prisma/staff.ts).
 model Account {
   id            Int           @id @default(autoincrement())
   email         String        @unique

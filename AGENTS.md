@@ -59,10 +59,13 @@ src/lib/alerts.ts                        D
 src/app/api/facilities|reservations|school-blocks|series/…   A
 src/app/api/locks/…                      C
 src/app/api/operator/…                   D
-src/app/page.tsx                         B („Zaloguj jako…”)
-src/app/obiekty/[id]/page.tsx            B (siatka tygodnia)
+src/app/page.tsx, StaffLogin.tsx         B (strona dla jury + logowanie personelu)
+src/auth.ts, src/lib/session.ts          B (Auth.js na stronie, requireStaff w API paneli; WDROZENIE.md)
+src/lib/roles.ts                         A (role, checkRole); B dopisał ROLE_HOME, konta demo
+src/app/obiekty/[id]/page.tsx            B (siatka tygodnia, plan B w przeglądarce)
 src/app/zamowienie/[id]/page.tsx         C (mock płatności zamówienia, odliczanie, odpytywanie)
-src/app/moje/                            A (moje rezerwacje)
+src/app/moje/                            A (moje rezerwacje; B: przez GET /api/me)
+src/app/operator/OperatorMap.tsx         B (mapa Leaflet + OpenStreetMap)
 src/components/Bilet.tsx                 B (bilet z PIN-em, używa go A)
 src/app/trener/page.tsx                  B
 src/app/dyrektor/page.tsx                B
@@ -120,7 +123,7 @@ Zmieniaj pliki tylko w zakresie zadania, o które poproszono. **Kontrakt endpoin
 
 ## Czego nie robimy (świadome cięcia)
 
-OAuth i logowanie przez Google (mieszkaniec w aplikacji mobilnej ma konto e-mail + hasło + kod z maila; w webówce nadal „Zaloguj jako…” z rolą w `localStorage`), prawdziwe płatności, Wallet, raport dla gminy, fizyczny sprzęt, natychmiastowe unieważnianie kodu offline (unieważnienie trafia do kłódki przy następnej synchronizacji przez listę `revoked`).
+OAuth i logowanie przez Google (mieszkaniec w aplikacji mobilnej ma konto e-mail + hasło + kod z maila; personel na stronie loguje się e-mailem i hasłem przez Auth.js, na demo „Szybkie logowanie”), prawdziwe płatności, Wallet, raport dla gminy, fizyczny sprzęt, natychmiastowe unieważnianie kodu offline (unieważnienie trafia do kłódki przy następnej synchronizacji przez listę `revoked`).
 Nie dodawaj nowych zależności bez potrzeby. Hackathon premiuje działające demo, a nie architekturę.
 
 ## Git

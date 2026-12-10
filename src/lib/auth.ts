@@ -41,6 +41,7 @@ export async function issueVerifyCode(accountId: number, email: string): Promise
  * Konto z tokenu, ale tylko z podaną rolą. Zwraca konto albo gotową odpowiedź 401/403:
  *   const auth = await requireRole(request, ROLE.OPERATOR);
  *   if (auth instanceof Response) return auth;
+ * Endpointy paneli webowych używają `requireStaff` z ./session (token albo ciasteczko logowania na stronie).
  */
 export async function requireRole(request: Request, role: Role) {
   const account = await accountFromRequest(request);

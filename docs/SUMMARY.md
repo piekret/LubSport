@@ -68,13 +68,15 @@ Rozważano 5 koncepcji: K1 kody offline, K2 centrum dyspozytorskie, K3 kalendarz
 
 | Rola | Co robi | Ekran |
 |---|---|---|
-| Mieszkaniec (np. „Anna”) | przegląda tydzień obiektu, rezerwuje, płaci (mock), dostaje bilet z PIN-em | `/`, `/obiekty/[id]`, `/zamowienie/[id]`, `/moje` |
-| Trener (KS Siatkarz) | widzi swój stały kod i godziny | ekran trenera |
-| Dyrektor szkoły | dodaje blokady (dzień otwarty, remont); kolidujące rezerwacje są anulowane | `/dyrektor` |
-| Operator MOSiR (dyspozytor) | widzi zamki, baterie, alerty; wydaje kod serwisowy | `/operator` |
+| Mieszkaniec (np. „Anna”) | przegląda tydzień obiektu, rezerwuje, płaci (mock), dostaje bilet z PIN-em | aplikacja mobilna; plan B w przeglądarce: `/obiekty/[id]`, `/zamowienie/[id]`, `/moje` |
+| Trener (KS Siatkarz) | widzi swój stały kod i godziny | `/trener` |
+| Dyrektor szkoły | dodaje blokady (dzień otwarty, remont); widzi przed zapisem, kogo odwoła; lista odwołanych | `/dyrektor` |
+| Operator MOSiR (dyspozytor) | mapa Lublina ze stanem zamków, baterie, alerty; wydaje kod serwisowy | `/operator` |
 | Kłódka (symulator na tablecie) | klawiatura PIN, dioda, przełącznik zasięgu, suwak baterii, zegar demo | `/lock/[id]` |
 
-Logowanie to **„Zaloguj jako…”** (rola w `localStorage`), a nie prawdziwe OAuth.
+Strona `/` jest dla jury (czym jest projekt) i do logowania personelu. Logowanie: **e-mail i hasło** (Auth.js na stronie,
+token Bearer w aplikacji mobilnej; jedna tabela kont z rolami). Na demo przyciski „Szybkie logowanie” (`DEMO_QUICK_LOGIN=1`).
+Szczegóły: [WDROZENIE.md](../WDROZENIE.md#logowanie-personelu-na-stronie).
 
 ## 4. Architektura
 

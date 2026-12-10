@@ -1,5 +1,6 @@
 "use client";
-// Stan zapisany w przeglądarce (imię z „Zaloguj jako…”, koszyk terminów), czytany przez useSyncExternalStore.
+// Stan zapisany w przeglądarce (koszyk terminów), czytany przez useSyncExternalStore.
+// Zalogowane konto nie jest już tutaj: to sesja Auth.js (src/lib/use-account.ts).
 // Na serwerze zwraca wartość domyślną, więc nie ma rozjazdu przy hydratacji ani setState w useEffect.
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { DatedRange } from "@/lib/slots";
@@ -13,24 +14,6 @@ function subscribe(onChange: () => void) {
     window.removeEventListener("storage", onChange);
     window.removeEventListener(CHANGE, onChange);
   };
-}
-
-/** Imię zalogowanej osoby (klucz "imie" z ekranu startowego) albo null. */
-export function useUserName(): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => localStorage.getItem("imie"),
-    () => null,
-  );
-}
-
-/** Rola z „Zaloguj jako…” (klucz "rola": mieszkaniec | trener | dyrektor | operator) albo null. */
-export function useRole(): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => localStorage.getItem("rola"),
-    () => null,
-  );
 }
 
 /** Koszyk terminów jednego obiektu w sessionStorage: przetrwa zmianę tygodnia i odświeżenie strony. */

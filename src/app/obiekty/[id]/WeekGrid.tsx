@@ -17,7 +17,8 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { plural } from "@/lib/operator";
 import { MAX_ORDER_SLOTS, hoursOf, mergeSlots } from "@/lib/orders";
 import { hasStarted, type DatedRange } from "@/lib/slots";
-import { useCart, useUserName } from "@/lib/use-browser-state";
+import { useAccount } from "@/lib/use-account";
+import { useCart } from "@/lib/use-browser-state";
 
 // Kształt odpowiedzi GET /api/facilities/:id/week (endpoint od A).
 type Slot = DatedRange & { state: "szkola" | "wolny" | "zajety" };
@@ -121,7 +122,8 @@ const klucz = (s: DatedRange) => s.date + " " + s.from;
 
 export default function WeekGrid({ id }: { id: string }) {
   const router = useRouter();
-  const imie = useUserName();
+  // Plan B w przeglądarce: konto z sesji strony. Serwer i tak bierze e-mail konta z ciasteczka.
+  const imie = useAccount().user?.name ?? null;
   const [koszyk, ustawKoszyk] = useCart(id);
   const [start, setStart] = useState(poniedzialekTegoTygodnia);
   const [obiekt, setObiekt] = useState<Obiekt | null>(null);
@@ -255,7 +257,7 @@ export default function WeekGrid({ id }: { id: string }) {
   async function zamow() {
     if (!imie) {
       setKomunikat({
-        tekst: "Najpierw wybierz, kim jesteś, na stronie startowej.",
+        tekst: "Najpierw zaloguj się na stronie startowej.",
         zalogujSie: true,
       });
       return;
@@ -422,8 +424,8 @@ export default function WeekGrid({ id }: { id: string }) {
                 <Icon name="alert" />
                 <span>{komunikat.tekst}</span>
                 {komunikat.zalogujSie && (
-                  <Link href="/" className="btn btn-secondary ml-auto">
-                    Wybierz rolę
+                  <Link href="/#logowanie" className="btn btn-secondary ml-auto">
+                    Zaloguj się
                   </Link>
                 )}
               </div>

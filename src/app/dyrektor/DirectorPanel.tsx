@@ -37,6 +37,12 @@ interface Cancelled {
   price: number;
 }
 
+// GET /api/school-blocks/cancelled
+interface CancelledRow extends Cancelled {
+  date: string;
+  facilityName: string;
+}
+
 type Notice =
   | { kind: "blocked"; block: Block; cancelled: Cancelled[] }
   | { kind: "unblocked"; block: Block };
@@ -94,6 +100,9 @@ export default function DirectorPanel() {
   const [confirmUnblock, setConfirmUnblock] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [cancelledList, setCancelledList] = useState<{ key: string; list: CancelledRow[] } | null>(null);
+  // Podgląd z serwera: które rezerwacje odwoła zaznaczona blokada (z imionami, nie tylko godziny).
+  const [preview, setPreview] = useState<{ key: string; list: Cancelled[] } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -113,9 +122,22 @@ export default function DirectorPanel() {
   useEffect(() => {
     let live = true;
     fetch("/api/school-blocks?facilityId=" + facilityId, { cache: "no-store" })
-      .then((r) => r.json())
+      // Bez sesji API zwraca {error}, a nie listę: wtedy pusta lista zamiast wysypania panelu.
+      .then((r) => (r.ok ? (r.json() as Promise<Block[]>) : []))
       .then((list: Block[]) => live && setBlocks({ key: blocksKey, list }))
       .catch(() => live && setBlocks({ key: blocksKey, list: [] }));
+    return () => {
+      live = false;
+    };
+  }, [facilityId, blocksKey]);
+
+  // Rezerwacje odwołane przez blokady tego obiektu (lista w panelu bocznym), od najnowszych.
+  useEffect(() => {
+    let live = true;
+    fetch("/api/school-blocks/cancelled?facilityId=" + facilityId, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<CancelledRow[]>) : []))
+      .then((list) => live && setCancelledList({ key: blocksKey, list }))
+      .catch(() => live && setCancelledList({ key: blocksKey, list: [] }));
     return () => {
       live = false;
     };
@@ -165,6 +187,27 @@ export default function DirectorPanel() {
       live = false;
     };
   }, [facilityId, month, monthKey, today]);
+
+  // Podgląd odwołań dla zaznaczonych godzin (GET /api/school-blocks/preview). Niczego nie zapisuje.
+  const previewKey = selection
+    ? `${facilityId}|${selection.date}|${selection.from}|${selection.to}|${version}`
+    : null;
+  useEffect(() => {
+    if (!previewKey || !selection) return;
+    let live = true;
+    const q = new URLSearchParams({ facilityId, date: selection.date, from: selection.from, to: selection.to });
+    fetch("/api/school-blocks/preview?" + q, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ reservations: Cancelled[] }>) : null))
+      .then((body) => live && body && setPreview({ key: previewKey, list: body.reservations }))
+      .catch(() => {}); // bez podglądu zostaje komunikat liczony z planu tygodnia
+    return () => {
+      live = false;
+    };
+    // selection jest w previewKey; osobna zależność odpalałaby zapytanie przy każdym kliknięciu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey, facilityId]);
+  const previewList = preview && preview.key === previewKey ? preview.list : null;
+  const cancelledRows = cancelledList?.key === blocksKey ? cancelledList.list : null;
 
   const facility = facilities?.find((f) => f.id === facilityId) ?? null;
   const list = blocks?.key === blocksKey ? blocks.list : null;
@@ -606,6 +649,31 @@ export default function DirectorPanel() {
                       />
                       Ten czas jest już zajęty przez szkołę.
                     </p>
+                  ) : previewList && previewList.length > 0 ? (
+                    <div className="rounded-[var(--radius-control)] bg-warn-bg px-3 py-2.5 text-warn">
+                      <p className="flex items-start gap-2 font-semibold">
+                        <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
+                        Ta blokada odwoła {previewList.length}{" "}
+                        {plural(previewList.length, "rezerwację", "rezerwacje", "rezerwacji")}:
+                      </p>
+                      <ul className="mt-1.5 ml-6 flex flex-col gap-0.5 text-ink-soft">
+                        {previewList.map((r) => (
+                          <li key={r.id} className="flex gap-3">
+                            <span className="min-w-0 flex-1 truncate">{r.userName}</span>
+                            <span className="tabular-nums">
+                              {r.from}–{r.to}
+                            </span>
+                            <span className="w-14 text-right tabular-nums">{r.price} zł</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-1.5 ml-6 text-ink-soft">Mieszkańcy dostaną zwrot, a ich kody przestaną działać.</p>
+                    </div>
+                  ) : previewList ? (
+                    <p className="flex items-start gap-2 text-ok">
+                      <Icon name="check" size={16} className="mt-0.5 shrink-0" />
+                      Nikt nie ma rezerwacji w tym czasie.
+                    </p>
                   ) : busy && busy.length > 0 ? (
                     <p className="flex items-start gap-2 rounded-[var(--radius-control)] bg-warn-bg px-3 py-2.5 text-warn">
                       <Icon
@@ -673,7 +741,7 @@ export default function DirectorPanel() {
                 >
                   {busyAction
                     ? "Zapisuję…"
-                    : busy && busy.length > 0
+                    : (previewList ? previewList.length > 0 : busy && busy.length > 0)
                       ? "Zablokuj i odwołaj rezerwacje"
                       : "Zablokuj termin"}
                 </button>
@@ -760,6 +828,43 @@ export default function DirectorPanel() {
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+
+          <div className="rounded-[var(--radius-panel)] border border-line bg-surface">
+            <h2 className="px-5 pt-4 pb-2 text-[15px] font-semibold">
+              Odwołane rezerwacje
+            </h2>
+            {cancelledRows === null ? (
+              <div className="px-5 pb-4" aria-hidden>
+                <div className="h-10 animate-pulse rounded bg-subtle" />
+              </div>
+            ) : cancelledRows.length === 0 ? (
+              <p className="px-5 pb-5 text-sm text-muted">
+                Żadna blokada nie odwołała jeszcze rezerwacji w tym obiekcie.
+              </p>
+            ) : (
+              <ul className="divide-y divide-line border-t border-line">
+                {cancelledRows.slice(0, 8).map((c) => (
+                  <li key={c.id} className="px-5 py-2.5 text-sm">
+                    <div className="flex items-baseline gap-3">
+                      <span className="w-14 shrink-0 font-semibold tabular-nums">
+                        {fmt(c.date, { day: "numeric", month: "2-digit" })}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{c.userName}</span>
+                      <span className="shrink-0 text-muted tabular-nums">
+                        {c.from}–{c.to}
+                      </span>
+                    </div>
+                    <p className="ml-[4.25rem] text-[13px] text-muted">Zwrot {c.price} zł</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {cancelledRows && cancelledRows.length > 8 && (
+              <p className="px-5 py-3 text-[13px] text-muted">
+                I {cancelledRows.length - 8} starszych.
+              </p>
             )}
           </div>
         </aside>

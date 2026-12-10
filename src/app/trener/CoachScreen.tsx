@@ -15,7 +15,7 @@ import {
   type Session,
 } from "@/lib/coach";
 import { addDays, parseDate } from "@/lib/slots";
-import { useRole, useUserName } from "@/lib/use-browser-state";
+import { useAccount } from "@/lib/use-account";
 
 // Kształt GET /api/series (bez sekretu obiektu).
 interface Series {
@@ -70,10 +70,8 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export default function CoachScreen() {
-  const role = useRole();
-  const name = useUserName();
-  // Po zalogowaniu jako trener nazwą klubu jest imię z ekranu startowego; inaczej klub z danych demo.
-  const club = role === "trener" && name ? name : DEMO_CLUB;
+  // Klub z konta trenera (Account.clubName). API i tak zwraca tylko serie tego klubu.
+  const club = useAccount().user?.clubName ?? DEMO_CLUB;
 
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<{ club: string } | null>(null);

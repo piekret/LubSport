@@ -3,7 +3,7 @@
 import { clockOf, type DatedRange } from "./slots";
 import { RES } from "./status";
 
-/** Jedna pozycja z GET /api/reservations?user=. */
+/** Jedna pozycja z GET /api/me (strona /moje). */
 export interface MyReservation {
   id: number;
   orderId: string | null;

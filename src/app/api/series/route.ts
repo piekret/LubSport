@@ -4,6 +4,7 @@ import { connection, type NextRequest } from "next/server";
 import { db, writeTransaction } from "@/lib/db";
 import { parseSeriesInput, seriesCollidesWithSchool, seriesOverlap, uniquePin } from "@/lib/series";
 import { parseWeekdays } from "@/lib/slots";
+import { requireStaff } from "@/lib/session";
 
 type SeriesRow = Awaited<ReturnType<typeof db.series.findFirstOrThrow>> & { facility: { name: string } };
 
@@ -24,7 +25,13 @@ const view = (s: SeriesRow) => ({
 // GET /api/series?club=KS%20Siatkarz[&facilityId=sala-1] → lista serii (ekran trenera). Bez filtrów: wszystkie.
 export async function GET(request: NextRequest) {
   await connection();
-  const club = request.nextUrl.searchParams.get("club");
+  // Serie zawierają PIN-y klubów: trener widzi tylko swój klub, operator i dyrektor wszystkie.
+  const who = await requireStaff(request, ["TRENER", "OPERATOR", "DYREKTOR"]);
+  if (who instanceof Response) return who;
+  const isCoach = who.role === "TRENER";
+  // Trener bez przypisanego klubu nie widzi nic (pusty filtr znaczyłby „wszystkie kluby”).
+  if (isCoach && !who.clubName) return Response.json([]);
+  const club = isCoach ? who.clubName : request.nextUrl.searchParams.get("club");
   const facilityId = request.nextUrl.searchParams.get("facilityId");
   const series = await db.series.findMany({
     where: { ...(club ? { clubName: club } : {}), ...(facilityId ? { facilityId } : {}) },
@@ -38,6 +45,8 @@ export async function GET(request: NextRequest) {
 // → 201 seria z losowym PIN-em unikalnym w obrębie obiektu | 409 przy kolizji z lekcjami lub inną serią.
 export async function POST(request: Request) {
   await connection();
+  const who = await requireStaff(request, ["OPERATOR"]);
+  if (who instanceof Response) return who;
   const parsed = parseSeriesInput(await request.json().catch(() => null));
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
   const input = parsed.value;

@@ -72,7 +72,17 @@ EXPIRY_SECONDS=900          # 15 min na płatność (na demo: 60)
 RESEND_API_KEY=             # ← wpisuje właściciel
 MAIL_FROM="LubSport <noreply@<zweryfikowana-domena>>"
 DEMO_DATE=                  # puste = dziś (seed)
+
+# Logowanie na stronie (Auth.js), patrz sekcja 11
+AUTH_SECRET=                # ← wygeneruj: openssl rand -base64 33  (zmiana = wylogowanie wszystkich)
+AUTH_TRUST_HOST=true        # aplikacja stoi za nginx/Caddy
+DEMO_PASSWORD=              # ← wpisuje właściciel; hasło kont dyrektor@/operator@/trener@/anna@lubsport.test
+DEMO_QUICK_LOGIN=           # 1 tylko na czas prezentacji; puste = brak przycisków logowania bez hasła
 ```
+
+`DEMO_PASSWORD` puste oznacza `lubsport-demo`, a to hasło jest w publicznym repo. Na serwerze z publicznym adresem
+właściciel **musi** wpisać własne. Przy `DEMO_QUICK_LOGIN=1` każdy, kto zna adres, wejdzie do paneli jednym kliknięciem:
+włączaj tylko na czas demo i wyłącz zaraz po nim (`pm2 restart lubsport --update-env` po zmianie `.env`).
 
 **Strefa czasowa jest krytyczna.** Godziny rezerwacji, plan lekcji i zwroty liczymy w czasie lokalnym. Serwer w UTC przesunie wszystko o 1–2 h.
 Dlatego `TZ=Europe/Warsaw` ustawiamy w pm2 (krok 5) **i** przy każdej komendzie Prisma/seed (`TZ=Europe/Warsaw npm run …`).
@@ -83,7 +93,8 @@ Dlatego `TZ=Europe/Warsaw` ustawiamy w pm2 (krok 5) **i** przy każdej komendzie
 export TZ=Europe/Warsaw
 npm ci                       # pełne zależności: build i seed (tsx) potrzebują devDependencies
 npm run db:deploy            # prisma migrate deploy; NIGDY `migrate dev` ani `reset-demo` na produkcji bez zgody
-npm run db:seed              # tylko przy pierwszym wdrożeniu, gdy baza jest pusta: obiekty, zamki, plan lekcji
+npm run db:seed              # tylko przy pierwszym wdrożeniu, gdy baza jest pusta: obiekty, zamki, plan lekcji, konta demo
+npm run db:staff             # gdy baza już jest: zakłada/aktualizuje konta demo (hasło z DEMO_PASSWORD), niczego nie kasuje
 npm run build
 ```
 
@@ -177,6 +188,13 @@ server {
         include /etc/nginx/proxy_params;
     }
 
+    # Logowanie paneli na stronie (Auth.js): ten sam limit przeciw zgadywaniu haseł.
+    location /api/staff-auth/callback/ {
+        limit_req zone=lubsport_auth burst=5 nodelay;
+        proxy_pass http://127.0.0.1:3100;
+        include /etc/nginx/proxy_params;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3100;
         include /etc/nginx/proxy_params;      # Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto
@@ -196,8 +214,17 @@ Caddy: wystarczy blok `lubsport.example.pl { encode gzip; reverse_proxy 127.0.0.
 
 ### Bezpieczeństwo (ważne przed publicznym adresem)
 
-Panele personelu w tej wersji **nie mają prawdziwego logowania** (to „Zaloguj jako…”), a `/api/locks/:id/sync` oddaje sekret obiektu.
-Dopóki zespół nie doda kont z rolami, wystaw to tylko na czas demo i zabezpiecz panele hasłem w proxy:
+Panele personelu mają logowanie e-mailem i hasłem, a ich API sprawdza rolę (401/403, sekcja 11). Zostają trzy ryzyka:
+
+1. **`DEMO_QUICK_LOGIN=1`** wpuszcza do paneli bez hasła. Tylko na czas prezentacji.
+2. **`DEMO_PASSWORD`** puste = `lubsport-demo`, czyli hasło znane z repo. Na serwerze zawsze własne.
+3. **`/api/locks/:id/sync` oddaje sekret obiektu** każdemu (kłódka nie ma konta). To wersja demonstracyjna:
+   na serwerze nie trzymamy prawdziwych danych. Powiedz to właścicielowi wprost.
+
+HTTPS jest wymagany: Auth.js w produkcji ustawia ciasteczka `__Secure-`, które przeglądarka przyjmuje tylko po https.
+Bez certyfikatu logowanie na stronie nie zadziała.
+
+Dodatkowa warstwa (opcjonalnie, np. gdy demo musi zostać online z `DEMO_QUICK_LOGIN=1`): hasło w proxy na panele.
 
 ```nginx
 # sudo htpasswd -c /etc/nginx/.htpasswd-lubsport mosir   (hasło ustala właściciel)
@@ -215,7 +242,8 @@ location ~ ^/api/(operator|school-blocks|series)(/|$) {
 }
 ```
 
-Nie zamykaj hasłem `/api/facilities`, `/api/orders`, `/api/auth`, `/api/me` ani `/api/locks`, bo używa ich aplikacja mobilna i iPad. Ryzyko z sekretem w `sync` opisz właścicielowi wprost: to wersja demonstracyjna, a na serwerze nie trzymamy prawdziwych danych.
+Nie zamykaj hasłem `/`, `/api/staff-auth`, `/api/facilities`, `/api/orders`, `/api/auth`, `/api/me` ani `/api/locks`:
+używają ich strona startowa (logowanie), aplikacja mobilna i iPad.
 
 ## 7. Sprawdzenie
 
@@ -224,11 +252,14 @@ curl -s -o /dev/null -w "%{http_code}\n" https://<domena>/                      
 curl -s https://<domena>/api/facilities | head -c 200                           # JSON z obiektami
 curl -s -X POST https://<domena>/api/locks/orlik-husarska-brama/sync \
   -H 'content-type: application/json' -d '{"events":[],"battery":100}' | head -c 80   # zamek działa
+curl -s -o /dev/null -w "%{http_code}\n" https://<domena>/api/operator/overview # 401: API paneli wymaga logowania
+curl -s https://<domena>/api/staff-auth/providers | head -c 120                 # Auth.js odpowiada (haslo, demo)
 pm2 show lubsport | grep -Ei "status|restarts|memory"
 date; TZ=Europe/Warsaw date                                                     # strefa się zgadza?
 ```
 
-Na koniec w przeglądarce: `/`, `/obiekty`, `/operator`, `/lock/orlik-husarska-brama`.
+Na koniec w przeglądarce: `/` (zaloguj się jako operator@lubsport.test), `/operator` (mapa z pinezkami), `/obiekty`,
+`/lock/orlik-husarska-brama`.
 W `pm2 logs lubsport --lines 50` nie może być błędów.
 
 ## 8. Aplikacja mobilna z serwerem
@@ -262,5 +293,72 @@ ls -t "$HOME"/data/lubsport/backup-*.db 2>/dev/null | tail -n +8 | xargs -r rm -
 
 - domenę i port, katalog aplikacji, ścieżkę bazy;
 - zużycie RAM-u przez `lubsport` (z `pm2 show`) na tle innych procesów;
-- czego brakuje po jego stronie: `RESEND_API_KEY` w `.env`, hasło do paneli (`htpasswd`), rekord DNS;
+- czego brakuje po jego stronie: `RESEND_API_KEY` i `DEMO_PASSWORD` w `.env`, rekord DNS, ewentualnie `htpasswd`;
+- czy `DEMO_QUICK_LOGIN` jest włączone (i kiedy je wyłączyć);
 - jak aktualizować (`./deploy.sh`) i jak podejrzeć logi (`pm2 logs lubsport`).
+
+## 11. Logowanie personelu na stronie
+
+Strona to panel szkoły i MOSiR. Mieszkaniec rezerwuje w aplikacji mobilnej, a w przeglądarce tylko w planie B.
+
+### Co jest gdzie
+
+| Element | Plik | Uwagi |
+|---|---|---|
+| Logowanie (Auth.js / next-auth v5) | `src/auth.ts` | dwa providery Credentials: `haslo` (e-mail + hasło) i `demo` (szybkie logowanie) |
+| Endpointy Auth.js | `src/app/api/staff-auth/[...nextauth]/route.ts` | `basePath: /api/staff-auth` |
+| Kto wysłał żądanie, rola w API | `src/lib/session.ts` | `currentAccount(request)`, `requireStaff(request, [role…])` |
+| Role, `checkRole`, ekran startowy roli, konta demo | `src/lib/roles.ts` | bez Node, działa też w przeglądarce |
+| Konta demo bez kasowania bazy | `prisma/staff.ts`, `prisma/seed-staff.ts` | `npm run db:staff`; seed woła to samo |
+| Sesja w przeglądarce | `src/components/AuthProvider.tsx`, `src/lib/use-account.ts` | `useAccount()`, `logout()` |
+| Strażnik paneli (wygoda, nie ochrona) | `src/components/RequireRole.tsx` | prawdziwa ochrona jest w API |
+| Strona startowa dla jury + logowanie | `src/app/page.tsx`, `src/app/StaffLogin.tsx` | |
+| Mapa operatora | `src/app/operator/OperatorMap.tsx` | Leaflet + kafelki OpenStreetMap |
+
+### Jak to działa
+
+Są **dwa wejścia do tej samej tabeli `Account`** i tych samych haseł (scrypt, `src/lib/password.ts`):
+
+1. **Aplikacja mobilna** (bez zmian): `POST /api/auth/login` → token, potem nagłówek `Authorization: Bearer <token>`.
+2. **Strona:** Auth.js pod `/api/staff-auth/*`. Sesja to **JWT w ciasteczku httpOnly**, zaszyfrowany `AUTH_SECRET`,
+   ważny 12 h. Bez nowych tabel w bazie.
+
+Auth.js stoi pod `/api/staff-auth`, a nie pod domyślnym `/api/auth`, bo `/api/auth/login|register|verify|resend|logout`
+to już kontrakt z aplikacją mobilną.
+
+`currentAccount(request)`: najpierw nagłówek Bearer, potem ciasteczko. W obu przypadkach konto jest **czytane z bazy przy
+każdym żądaniu**, więc zmiana roli albo usunięcie konta działa od razu, nawet przy ważnym ciasteczku.
+Nazwa w nagłówku panelu nie jest w bazie: `displayName()` z `roles.ts` (rola personelu albo e-mail mieszkańca).
+
+| Endpoint | Role |
+|---|---|
+| `GET /api/school-blocks` | DYREKTOR, OPERATOR, TRENER |
+| `POST /api/school-blocks`, `DELETE /api/school-blocks/:id`, `GET …/preview`, `GET …/cancelled` | DYREKTOR |
+| `/api/operator/*` | OPERATOR |
+| `GET /api/series` | TRENER (tylko swój klub), OPERATOR, DYREKTOR |
+| `POST /api/series` | OPERATOR |
+| `GET /api/me`, `POST /api/orders` | każde zalogowane konto (Bearer albo ciasteczko); zamówienie także anonimowo z `userName` |
+
+Bez logowania (celowo): `/api/facilities/*`, `/api/orders/:id*` (id zamówienia jest losowy), `/api/locks/:id/sync`, `/api/auth/*`.
+
+Konta demo (`DEMO_ACCOUNTS` w `src/lib/roles.ts`, hasło `DEMO_PASSWORD`; domena `.test` nie przyjmuje poczty):
+`dyrektor@`, `operator@`, `trener@` (klub „KS Siatkarz”) i `anna@lubsport.test` (mieszkaniec, plan B).
+Przy `DEMO_QUICK_LOGIN=1` provider `demo` loguje na nie bez hasła. Flaga jest czytana przy każdym żądaniu: wystarczy restart z nowym env.
+
+### Do dokończenia (dla kolejnego agenta)
+
+1. **Limit prób logowania w aplikacji.** Auth.js go nie ma; teraz tylko `limit_req` w nginx (sekcja 6). Lepiej: licznik
+   nieudanych prób na e-mail w bazie (jak `codeAttempts`) w `authorize()` w `src/auth.ts`.
+2. **Zmiana hasła personelu.** Teraz tylko `DEMO_PASSWORD` + `npm run db:staff` (jedno hasło dla wszystkich kont demo).
+   Docelowo osobne konta z zaproszeniem mailem i zmianą hasła w panelu.
+3. **Dyrektor przypisany do szkoły.** Dziś dyrektor widzi i blokuje wszystkie obiekty. Do zrobienia: `Account.school`
+   (albo tabela uprawnień) i filtr w `POST /api/school-blocks`, `preview`, `cancelled`.
+4. **Ekran wydawania serii klubom** (operator). `POST /api/series` wymaga roli OPERATOR, ale ekranu jeszcze nie ma.
+5. **Dane osobowe u dyrektora.** Podgląd i lista odwołań pokazują `userName`, a dla kont to e-mail mieszkańca.
+   Rozważyć maskowanie (np. `an…@gmail.com`).
+6. **`/moje` w przeglądarce** wrzuca odwołania mieszkańca (zwrot z `refund`) do grupy „Odwołane przez szkołę”.
+   Rozróżnić po `cancelledAt`/`refund` (aplikacja mobilna robi to już dobrze).
+7. **Kafelki mapy.** `tile.openstreetmap.org` wystarcza na demo i mały ruch (podpis jest). Przy większym ruchu własny
+   serwer kafelków albo płatny dostawca: https://operations.osmfoundation.org/policies/tiles/
+8. **CSP i nagłówki bezpieczeństwa** w `next.config.ts` (`img-src` dla kafelków OSM).
+9. **Sekret obiektu w `/api/locks/:id/sync`** (sekcja 6): kłódka powinna dostać własny klucz urządzenia.

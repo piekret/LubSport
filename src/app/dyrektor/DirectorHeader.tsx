@@ -1,8 +1,11 @@
-// Nagłówek panelu placówki: pasek systemu w kolorze szkolnej tablicy.
+"use client";
+// Nagłówek panelu placówki: pasek systemu w kolorze szkolnej tablicy, zalogowane konto i wylogowanie.
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { logout, useAccount } from "@/lib/use-account";
 
 export default function DirectorHeader() {
+  const { user } = useAccount();
   return (
     <header className="bg-board text-white">
       <div>
@@ -20,16 +23,17 @@ export default function DirectorHeader() {
             Panel placówki
           </span>
           <div className="ml-auto flex items-center gap-2 text-sm">
-            <span className="flex items-center gap-2 px-2">
+            <span className="hidden items-center gap-2 px-2 sm:flex">
               <Icon name="user" size={16} className="text-white/75" />
-              Dyrektor
+              {user?.name ?? "Dyrektor"}
             </span>
-            <Link
-              href="/"
+            <button
+              type="button"
+              onClick={() => logout()}
               className="rounded-[var(--radius-control)] border border-white/35 px-3 py-1.5 font-medium transition-colors hover:bg-white/10"
             >
               Wyloguj
-            </Link>
+            </button>
           </div>
         </div>
       </div>

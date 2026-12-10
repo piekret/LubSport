@@ -1,53 +1,63 @@
-"use client";
-// Ekran startowy „Zaloguj jako…”. Właściciel: B (wygląd: C).
-
-import { useRouter } from "next/navigation";
+// Strona startowa: dla jury (czym jest LubSport, w 20 sekund) i logowanie personelu szkoły i MOSiR. Właściciel: B.
+// Mieszkaniec rezerwuje w aplikacji na telefonie; strona jest panelem dla szkoły, MOSiR i trenerów.
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { quickLoginEnabled } from "@/auth";
 import { FacilityPlan } from "@/components/FacilityPlan";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import StaffLogin from "./StaffLogin";
 
-// Udawane logowanie: zamiast prawdziwego OAuth zapisujemy rolę w localStorage.
-// Klucze w localStorage:
-//   "rola" -> "mieszkaniec" | "trener" | "dyrektor" | "operator"
-//   "imie" -> nazwa wyświetlana (np. "Anna"), potrzebna przy rezerwacji jako userName
-const ROLE: { rola: string; imie: string; etykieta: string; opis: string; adres: string; ikona: IconName }[] = [
-  { rola: "mieszkaniec", imie: "Anna", etykieta: "Mieszkaniec Anna", opis: "Rezerwuje obiekt i dostaje PIN", adres: "/obiekty", ikona: "user" },
-  { rola: "trener", imie: "KS Siatkarz", etykieta: "Trener KS Siatkarz", opis: "Stały kod klubu na semestr", adres: "/trener", ikona: "whistle" },
-  { rola: "dyrektor", imie: "Dyrektor", etykieta: "Dyrektor szkoły", opis: "Blokuje obiekt na wydarzenia szkolne", adres: "/dyrektor", ikona: "school" },
-  { rola: "operator", imie: "Operator MOSiR", etykieta: "Operator MOSiR", opis: "Zamki, alerty i kody serwisowe", adres: "/operator", ikona: "headset" },
-];
-
-// Jak to działa: trzy kroki po kolei (to naprawdę sekwencja, stąd numery).
+// To naprawdę sekwencja (rezerwacja → płatność → wejście), stąd numery.
 const KROKI = [
-  { tytul: "Wybierasz godzinę", opis: "Wolne terminy orlików, sal i basenu po lekcjach." },
-  { tytul: "Płacisz w telefonie", opis: "Kod wejścia powstaje dopiero po opłaceniu." },
-  { tytul: "Wchodzisz kodem", opis: "Zamek sprawdza PIN sam, nawet bez zasięgu." },
+  { tytul: "Rezerwujesz w aplikacji", opis: "Wolne godziny orlików, sal i basenów po lekcjach." },
+  { tytul: "Płacisz i dostajesz kod", opis: "Sześć cyfr, ważne tylko w Twoim terminie." },
+  { tytul: "Wchodzisz kodem", opis: "Zamek sprawdza kod sam, nawet bez zasięgu." },
 ];
 
-export default function Logowanie() {
-  const router = useRouter();
+const PANELE: { ikona: IconName; kto: string; co: string }[] = [
+  { ikona: "school", kto: "Dyrektor szkoły", co: "zamyka obiekt na wydarzenia szkolne i widzi odwołane rezerwacje" },
+  { ikona: "headset", kto: "Operator MOSiR", co: "widzi zamki na mapie Lublina, alerty i wydaje kody serwisowe" },
+  { ikona: "whistle", kto: "Trener klubu", co: "ma stały kod wejścia na cały semestr treningów" },
+];
 
-  function zaloguj(rola: string, imie: string, adres: string) {
-    localStorage.setItem("rola", rola);
-    localStorage.setItem("imie", imie);
-    router.push(adres);
-  }
-
+export default function Start() {
   return (
-    <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:py-16">
+    <main className="mx-auto grid w-full max-w-6xl flex-1 items-start gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:gap-16 lg:py-12">
       <section>
-        <p className="text-[17px] font-bold tracking-tight">LubSport</p>
+        <p className="flex items-center gap-3">
+          <span className="grid size-9 place-items-center rounded-md border border-line-strong text-ink">
+            <Icon name="ticket" size={19} />
+          </span>
+          <span className="text-[17px] font-bold tracking-tight">LubSport</span>
+          <span className="text-sm text-muted">MOSiR Lublin</span>
+        </p>
         <h1 className="mt-6 text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl">
           Szkolne boiska po dzwonku.
         </h1>
-        <p className="mt-4 max-w-md text-lg text-ink-soft">
-          Orliki, sale i baseny lubelskich szkół stoją wieczorami puste. Zarezerwuj godzinę i wejdź bez kluczy.
+        <p className="mt-4 max-w-lg text-lg text-ink-soft">
+          Orliki, sale i baseny lubelskich szkół stoją wieczorami puste. Mieszkańcy rezerwują godzinę w telefonie
+          i wchodzą kodem, bez woźnego i bez kluczy.
         </p>
 
-        <div className="mt-8 overflow-hidden rounded-[var(--radius-panel)] border border-turf/25 bg-turf-bg">
-          <FacilityPlan type="orlik" className="block h-36 w-full sm:h-44" />
+        {/* Na rzutniku (1280×720) ta informacja ma być widoczna bez przewijania, stąd zaraz pod wstępem. */}
+        <div className="panel mt-6 flex items-start gap-4 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-subtle text-ink-soft">
+            <Icon name="user" size={19} />
+          </span>
+          <div>
+            <p className="font-semibold">Aplikacja mieszkańca jest na telefonie</p>
+            <p className="mt-0.5 text-sm text-ink-soft">
+              Rezerwacja, płatność i bilet z kodem są w aplikacji mobilnej LubSport. Na prezentacji pokazujemy ją na
+              telefonie, a zamek na iPadzie.
+            </p>
+          </div>
         </div>
 
-        <ol className="mt-8 grid gap-5 sm:grid-cols-3">
+        <div className="mt-6 overflow-hidden rounded-[var(--radius-panel)] border border-turf/25 bg-turf-bg">
+          <FacilityPlan type="orlik" className="block h-20 w-full sm:h-24" />
+        </div>
+
+        <ol className="mt-6 grid gap-5 sm:grid-cols-3">
           {KROKI.map((k, i) => (
             <li key={k.tytul} className="border-t-2 border-ink pt-3">
               <span className="font-mono text-sm text-muted">{i + 1}</span>
@@ -56,38 +66,29 @@ export default function Logowanie() {
             </li>
           ))}
         </ol>
-      </section>
 
-      <section className="panel p-2 sm:p-3" aria-labelledby="zaloguj">
-        <h2 id="zaloguj" className="px-3 pt-3 pb-2 text-base font-semibold">
-          Zaloguj jako…
-        </h2>
-        <p className="px-3 pb-3 text-sm text-muted">Wersja demo: wybierz rolę, bez hasła.</p>
-        <ul className="flex flex-col">
-          {ROLE.map((r) => (
-            <li key={r.rola}>
-              <button
-                type="button"
-                onClick={() => zaloguj(r.rola, r.imie, r.adres)}
-                className="group flex w-full items-center gap-4 rounded-[var(--radius-control)] px-3 py-3.5 text-left transition-colors hover:bg-subtle"
-              >
-                <span className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-soft">
-                  <Icon name={r.ikona} size={20} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{r.etykieta}</span>
-                  <span className="block text-sm text-muted">{r.opis}</span>
-                </span>
-                <Icon
-                  name="arrowRight"
-                  size={18}
-                  className="text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-ink"
-                />
-              </button>
+        <h2 className="mt-10 text-base font-semibold">Ta strona jest dla szkoły i MOSiR</h2>
+        <ul className="mt-3 flex flex-col gap-3">
+          {PANELE.map((p) => (
+            <li key={p.kto} className="flex items-start gap-3">
+              <Icon name={p.ikona} size={18} className="mt-0.5 shrink-0 text-muted" />
+              <p>
+                <span className="font-semibold">{p.kto}</span> <span className="text-ink-soft">{p.co}.</span>
+              </p>
             </li>
           ))}
         </ul>
       </section>
+
+      <Suspense fallback={<StaffLogin quickLogin={false} />}>
+        <LoginAtRequestTime />
+      </Suspense>
     </main>
   );
+}
+
+// DEMO_QUICK_LOGIN czytamy przy żądaniu, nie przy buildzie: na VPS można go wyłączyć bez przebudowy.
+async function LoginAtRequestTime() {
+  await connection();
+  return <StaffLogin quickLogin={quickLoginEnabled()} />;
 }

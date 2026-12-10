@@ -20,6 +20,10 @@ export interface OperatorFacility {
   name: string;
   type: string; // "orlik" | "sala" | "basen"
   school: string;
+  district?: string | null;
+  /** Położenie na mapie Lublina; null, gdy baza jest sprzed migracji ze współrzędnymi. */
+  lat?: number | null;
+  lng?: number | null;
   locks: OperatorLock[];
   /** Rezerwacja OPLACONA trwająca teraz, albo null. */
   currentReservation: { userName: string; from: string; to: string } | null;
@@ -79,3 +83,31 @@ export function plural(n: number, one: string, few: string, many: string): strin
   const d = n % 10, dd = n % 100;
   return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many;
 }
+
+// ——— mapa operatora ————————————————————————————————————————————
+
+/** Próg niskiej baterii w panelu i na mapie (taki sam jak reguła alertu NISKA_BATERIA). */
+export const LOW_BATTERY = 20;
+
+/** Stan pinezki obiektu na mapie, od najważniejszego: alert > brak łączności > niska bateria > w porządku. */
+export type MapStatus = "alert" | "offline" | "bateria" | "ok";
+
+export function mapStatus(
+  facility: Pick<OperatorFacility, "locks">,
+  alerts: readonly Pick<OperatorAlert, "lockId">[],
+  nowMs: number,
+): MapStatus {
+  const ids = new Set(facility.locks.map((l) => l.id));
+  if (alerts.some((a) => ids.has(a.lockId))) return "alert";
+  if (facility.locks.some((l) => !isOnline(l, nowMs))) return "offline";
+  if (facility.locks.some((l) => l.battery < LOW_BATTERY)) return "bateria";
+  return "ok";
+}
+
+/** Tekst stanu do legendy i dymka na mapie. */
+export const MAP_STATUS_LABEL: Record<MapStatus, string> = {
+  alert: "Otwarty alert",
+  offline: "Zamek bez łączności",
+  bateria: "Niska bateria",
+  ok: "Zamki online",
+};

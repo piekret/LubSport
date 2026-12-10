@@ -2,9 +2,12 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { parseId } from "@/lib/reservations";
+import { requireStaff } from "@/lib/session";
 
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   await connection();
+  const who = await requireStaff(request, ["OPERATOR"]);
+  if (who instanceof Response) return who;
 
   const id = parseId((await params).id);
   if (id === null || !Number.isSafeInteger(id)) {

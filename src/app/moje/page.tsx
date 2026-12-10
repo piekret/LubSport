@@ -1,5 +1,5 @@
 // Moje rezerwacje mieszkańca: /moje. Właściciel: A.
-// Strona jest statyczna, dane pobiera komponent kliencki (imię jest w localStorage).
+// Strona jest statyczna, dane pobiera komponent kliencki z GET /api/me (konto z sesji strony).
 import type { Metadata } from "next";
 import MyReservations from "./MyReservations";
 

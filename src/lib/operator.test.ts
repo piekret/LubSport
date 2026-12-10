@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toOverview } from "./operator";
+import { mapStatus, toOverview } from "./operator";
 
 const facility = { id: "orlik-2", name: "Orlik 2", type: "orlik", school: "SP C", locks: [], currentReservation: null };
 
@@ -15,5 +15,31 @@ describe("toOverview", () => {
   it("odrzuca inny kształt", () => {
     expect(toOverview({ error: "x" })).toBeNull();
     expect(toOverview(null)).toBeNull();
+  });
+});
+
+describe("mapStatus", () => {
+  const now = Date.parse("2026-12-11T18:00:00Z");
+  const fresh = new Date(now - 2_000).toISOString();
+  const lock = (id: string, battery = 100, lastSyncAt: string | null = fresh) => ({ id, name: id, battery, lastSyncAt });
+
+  it("wszystkie zamki online i naładowane → ok", () => {
+    expect(mapStatus({ locks: [lock("a"), lock("b")] }, [], now)).toBe("ok");
+  });
+
+  it("niska bateria → bateria", () => {
+    expect(mapStatus({ locks: [lock("a", 15)] }, [], now)).toBe("bateria");
+  });
+
+  it("zamek bez synchronizacji ma pierwszeństwo przed baterią", () => {
+    expect(mapStatus({ locks: [lock("a", 15), lock("b", 100, null)] }, [], now)).toBe("offline");
+  });
+
+  it("otwarty alert ma pierwszeństwo przed wszystkim", () => {
+    expect(mapStatus({ locks: [lock("a", 15, null)] }, [{ lockId: "a" }], now)).toBe("alert");
+  });
+
+  it("alert innego obiektu nie zmienia stanu", () => {
+    expect(mapStatus({ locks: [lock("a")] }, [{ lockId: "x" }], now)).toBe("ok");
   });
 });
