@@ -19,6 +19,9 @@ model Facility {
   school       String
   secret       String // sekret do HMAC (w produkcji wgrywany przy montażu)
   pricePerHour Int // w złotych
+  district     String? // dzielnica Lublina, do mapy w aplikacji mobilnej
+  lat          Float?
+  lng          Float?
   locks        Lock[]
   blocks       SchoolBlock[]
   reservations Reservation[]
@@ -60,9 +63,12 @@ model Reservation {
   expiresAt  DateTime
   pin        String? // powstaje DOPIERO po płatności
   orderId    String? // zamówienie z kilku terminów: wspólna płatność i jeden licznik czasu
+  accountId  Int? // konto z aplikacji mobilnej; null dla „Zaloguj jako…” w przeglądarce
+  account    Account? @relation(fields: [accountId], references: [id])
   createdAt  DateTime @default(now())
 
   @@index([orderId])
+  @@index([accountId])
 }
 
 /// Klub na semestr: kod cykliczny
@@ -94,5 +100,27 @@ model Alert {
   kind      String // ZGADYWANIE_KODU | NISKA_BATERIA
   message   String
   resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+/// Konto mieszkańca z aplikacji mobilnej: e-mail + hasło, potwierdzone kodem z maila
+model Account {
+  id            Int           @id @default(autoincrement())
+  email         String        @unique
+  passwordHash  String // scrypt: "salt:hash" (hex)
+  verifiedAt    DateTime?
+  codeHash      String? // sha256 6-cyfrowego kodu z maila
+  codeExpiresAt DateTime?
+  codeAttempts  Int           @default(0)
+  createdAt     DateTime      @default(now())
+  sessions      Session[]
+  reservations  Reservation[]
+}
+
+/// Sesja aplikacji mobilnej. W bazie tylko sha256 tokenu.
+model Session {
+  id        String   @id // sha256(token)
+  accountId Int
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 }

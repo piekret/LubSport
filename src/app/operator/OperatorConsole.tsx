@@ -16,7 +16,6 @@ import {
   type OperatorOverview,
   toOverview,
 } from "@/lib/operator";
-import DoorCheck from "./DoorCheck";
 
 const POLL_MS = 3000;
 const LOW_BATTERY = 20;
@@ -183,8 +182,6 @@ export default function OperatorConsole() {
   const [freshIds, setFreshIds] = useState<Set<number>>(new Set());
   const seenAlerts = useRef<Set<number> | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [doorLock, setDoorLock] = useState("orlik-husarska-brama");
-  const doorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -397,16 +394,6 @@ export default function OperatorConsole() {
           />
         </dl>
 
-        {facilities.length > 0 && (
-          <div ref={doorRef} className="mb-6 scroll-mt-4">
-            <DoorCheck
-              facilities={facilities}
-              lockId={doorLock}
-              onLockChange={setDoorLock}
-            />
-          </div>
-        )}
-
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           {/* Obiekty i zamki */}
           <section
@@ -546,21 +533,6 @@ export default function OperatorConsole() {
                             {timeAgo(l.lastSyncAt, now)}
                           </td>
                           <td className="py-2.5 pl-1 pr-2 text-right whitespace-nowrap sm:px-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDoorLock(l.id);
-                                doorRef.current?.scrollIntoView({
-                                  behavior: "smooth",
-                                  block: "start",
-                                });
-                              }}
-                              className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-muted hover:bg-subtle hover:text-ink"
-                              aria-label={`Sprawdź kod: ${f.name}, ${l.name}`}
-                              title="Sprawdź kod przy tych drzwiach"
-                            >
-                              <Icon name="key" />
-                            </button>
                             <Link
                               href={`/lock/${l.id}`}
                               target="_blank"
