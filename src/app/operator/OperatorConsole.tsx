@@ -13,6 +13,7 @@ import {
   type OperatorAlert,
   type OperatorFacility,
   type OperatorOverview,
+  toOverview,
 } from "@/lib/operator";
 
 const POLL_MS = 3000;
@@ -87,11 +88,13 @@ export default function OperatorConsole() {
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [o, a] = await Promise.all([
-        getJson<OperatorOverview>("/api/operator/overview"),
-        getJson<OperatorAlert[]>("/api/operator/alerts"),
+      const [rawOverview, rawAlerts] = await Promise.all([
+        getJson<unknown>("/api/operator/overview"),
+        getJson<unknown>("/api/operator/alerts"),
       ]);
       if (!alive) return;
+      const o = toOverview(rawOverview);
+      const a = Array.isArray(rawAlerts) ? (rawAlerts as OperatorAlert[]) : null;
       const mock = !o || !a;
       setUsingMock(mock);
       setOverview(o ?? MOCK_OVERVIEW);
