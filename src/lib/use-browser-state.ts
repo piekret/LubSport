@@ -24,6 +24,15 @@ export function useUserName(): string | null {
   );
 }
 
+/** Rola z „Zaloguj jako…” (klucz "rola": mieszkaniec | trener | dyrektor | operator) albo null. */
+export function useRole(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => localStorage.getItem("rola"),
+    () => null,
+  );
+}
+
 /** Koszyk terminów jednego obiektu w sessionStorage: przetrwa zmianę tygodnia i odświeżenie strony. */
 export function useCart(facilityId: string) {
   const key = `lubsport-koszyk:${facilityId}`;
