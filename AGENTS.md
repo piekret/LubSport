@@ -113,7 +113,9 @@ Nie dodawaj nowych zależności bez potrzeby. Hackathon premiuje działające de
 
 ## Git
 
-- Małe commity, opis po polsku lub angielsku, push często (4 osoby równolegle).
+- Małe commity, push często (4 osoby równolegle).
+- Wiadomości commitów **po angielsku**, w formacie [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`, opcjonalnie z zakresem, np. `feat(lock): add offline mode toggle`.
+- Bez dopisków o autorstwie AI w commitach i PR-ach (żadnego `Co-Authored-By: Claude …`).
 - Nie commituj `.env`, `prisma/dev.db`, `node_modules/`, `.next/`.
 - Godzina 20 = **zamrożenie funkcji**: od tego momentu tylko poprawki, README, slajdy i próby demo.
 
