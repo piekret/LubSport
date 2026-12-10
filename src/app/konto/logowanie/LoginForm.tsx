@@ -1,14 +1,16 @@
 "use client";
-// Formularz logowania mieszkańca. Loguje przez Auth.js (provider "haslo"), tak samo jak personel na stronie startowej.
-// Gdy logowanie się nie uda, pytamy API aplikacji (POST /api/auth/login), czy konto jest tylko niepotwierdzone:
-// wtedy serwer wysyła nowy kod, a my przechodzimy do /konto/kod (jak w aplikacji mobilnej).
+// Formularz logowania mieszkańca. Sesja strony to Auth.js (provider "haslo"), tak samo jak personel na stronie startowej.
+// Najpierw pytamy API aplikacji (POST /api/auth/login), bo tylko ono mówi, czy konto jest niepotwierdzone (403,
+// wtedy serwer wysyła nowy kod i przechodzimy do /konto/kod) albo czy wyczerpano limit prób (429).
+// Limit prób jest wspólny dla API i Auth.js i liczy tylko nieudane logowania, więc pomyłka kosztuje jedną próbę:
+// przy złym haśle do Auth.js już nie idziemy, a udane logowanie się nie liczy.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSession, signIn } from "next-auth/react";
 import { useState } from "react";
 import { rememberPassword, safeNext, withNext } from "@/lib/konto";
 import { ROLE_HOME, isRole } from "@/lib/roles";
-import { Komunikat } from "../KontoShell";
+import { Komunikat, bladZOdpowiedzi } from "../KontoShell";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -25,13 +27,6 @@ export default function LoginForm() {
     setBlad(null);
     setTrwa(true);
     try {
-      const res = await signIn("haslo", { email, password: haslo, redirect: false });
-      if (!res?.error) {
-        const role = (await getSession())?.user?.role;
-        router.replace(next ?? (isRole(role) ? ROLE_HOME[role] : "/obiekty"));
-        return;
-      }
-      // Złe hasło czy niepotwierdzone konto? Auth.js tego nie mówi, API aplikacji tak.
       const check = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -42,14 +37,26 @@ export default function LoginForm() {
         router.push(withNext("/konto/kod", next, { email: email.trim(), nowy: "1" }));
         return;
       }
-      if (check.ok) {
-        // Nie powinno się zdarzyć (Auth.js odmówił, a API wpuściło). Nie zostawiamy osieroconej sesji aplikacji.
-        const body = (await check.json().catch(() => null)) as { token?: string } | null;
-        if (body?.token) {
-          await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${body.token}` } });
-        }
+      if (!check.ok) {
+        // 401 złe dane, 429 za dużo prób („Spróbuj ponownie za N min.”), 400 puste pola.
+        setBlad(await bladZOdpowiedzi(check, "Nieprawidłowy e-mail lub hasło."));
+        setTrwa(false);
+        return;
       }
-      setBlad("Nieprawidłowy e-mail lub hasło.");
+      // Hasło dobre. Token aplikacji nie jest stronie potrzebny: zamykamy tę sesję i logujemy przez Auth.js.
+      const body = (await check.json().catch(() => null)) as { token?: string } | null;
+      if (body?.token) {
+        void fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${body.token}` } }).catch(
+          () => {},
+        );
+      }
+      const res = await signIn("haslo", { email, password: haslo, redirect: false });
+      if (!res?.error) {
+        const role = (await getSession())?.user?.role;
+        router.replace(next ?? (isRole(role) ? ROLE_HOME[role] : "/obiekty"));
+        return;
+      }
+      setBlad("Nie udało się zalogować. Spróbuj jeszcze raz.");
     } catch {
       setBlad("Brak połączenia z serwerem. Spróbuj jeszcze raz.");
     }
