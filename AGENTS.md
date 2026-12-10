@@ -1,4 +1,4 @@
-# AGENTS.md: Sezam (repo LubSport)
+# AGENTS.md: LubSport
 
 Instrukcje dla agentów AI (Claude Code, Codex, Cursor…) i ludzi pracujących w tym repo.
 Projekt na hackathon **„Sport po dzwonku”** (MOSiR Lublin × Techni Schools): 24h kodowania, 4 osoby.

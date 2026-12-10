@@ -1,4 +1,4 @@
-# Sezam (LubSport)
+# LubSport
 
 Rezerwacja szkolnych obiektów sportowych po lekcjach z wejściem na 6-cyfrowy PIN, który kłódka sprawdza **bez internetu**.
 Projekt na hackathon „Sport po dzwonku” (MOSiR Lublin × Techni Schools).
