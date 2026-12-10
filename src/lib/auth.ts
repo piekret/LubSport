@@ -1,28 +1,14 @@
 // Konta mobilne po stronie serwera: hasła (scrypt), sesje (token Bearer), kod z maila.
 // Tylko serwer (node:crypto), nie importować w kodzie przeglądarki.
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { createHash, randomBytes } from "node:crypto";
 import { CODE_TTL_MS, newVerifyCode } from "./account";
 import { db } from "./db";
 import { sendVerifyCode } from "./mail";
+import { checkRole, type Role } from "./roles";
 
-const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+export { hashPassword, verifyPassword } from "./password";
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
-  const hash = await scryptAsync(password, salt, 32);
-  return `${salt.toString("hex")}:${hash.toString("hex")}`;
-}
-
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [saltHex, hashHex] = stored.split(":");
-  if (!saltHex || !hashHex) return false;
-  const hash = await scryptAsync(password, Buffer.from(saltHex, "hex"), 32);
-  const expected = Buffer.from(hashHex, "hex");
-  return expected.length === hash.length && timingSafeEqual(expected, hash);
-}
 
 /** Nowa sesja: token wraca do aplikacji, w bazie zostaje tylko jego skrót. */
 export async function createSession(accountId: number): Promise<string> {
@@ -51,4 +37,22 @@ export async function issueVerifyCode(accountId: number, email: string): Promise
   await sendVerifyCode(email, code);
 }
 
-export const publicAccount = (a: { id: number; email: string }) => ({ id: a.id, email: a.email });
+/**
+ * Konto z tokenu, ale tylko z podaną rolą. Zwraca konto albo gotową odpowiedź 401/403:
+ *   const auth = await requireRole(request, ROLE.OPERATOR);
+ *   if (auth instanceof Response) return auth;
+ */
+export async function requireRole(request: Request, role: Role) {
+  const account = await accountFromRequest(request);
+  const check = checkRole(account, role);
+  if (!check.ok) return Response.json({ error: check.error }, { status: check.status });
+  return account!;
+}
+
+/** Konto w odpowiedziach API (login, verify, /api/me). Bez skrótów hasła i kodu. */
+export const publicAccount = (a: { id: number; email: string; role: string; clubName: string | null }) => ({
+  id: a.id,
+  email: a.email,
+  role: a.role,
+  clubName: a.clubName,
+});

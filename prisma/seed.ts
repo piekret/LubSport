@@ -5,6 +5,8 @@ import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { generatePin, toDate } from "../src/lib/codes";
 import { demoDate, nextSaturdayAfter } from "../src/lib/demo";
+import { hashPassword } from "../src/lib/password";
+import { ROLE } from "../src/lib/roles";
 
 const db = new PrismaClient();
 
@@ -35,6 +37,15 @@ const slug = (s: string) =>
 
 // Stały PIN trenera, żeby był znany na demo (wpiszcie go do README).
 const COACH_PIN = "246810";
+const COACH_CLUB = "KS Siatkarz";
+
+// Konta paneli: potwierdzone, ze wspólnym hasłem demo (DEMO_PASSWORD z .env). Domena .test nie przyjmuje poczty.
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD?.trim() || "lubsport-demo";
+const staffAccounts = [
+  { email: "dyrektor@lubsport.test", role: ROLE.DYREKTOR, clubName: null },
+  { email: "operator@lubsport.test", role: ROLE.OPERATOR, clubName: null },
+  { email: "trener@lubsport.test", role: ROLE.TRENER, clubName: COACH_CLUB },
+];
 
 async function main() {
   // Najpierw data demo: zła wartość DEMO_DATE przerywa seed, zanim cokolwiek skasujemy.
@@ -70,7 +81,7 @@ async function main() {
   await db.series.create({
     data: {
       facilityId: "sala-1",
-      clubName: "KS Siatkarz",
+      clubName: COACH_CLUB,
       weekdays: "2,4",
       from: "18:00",
       to: "19:30",
@@ -134,9 +145,17 @@ async function main() {
     },
   });
 
+  // Konta paneli: upsert, żeby seed nie kasował kont mieszkańców z aplikacji. Hasło zawsze od nowa.
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+  for (const a of staffAccounts) {
+    const data = { passwordHash, role: a.role, clubName: a.clubName, verifiedAt: new Date(), codeHash: null, codeExpiresAt: null, codeAttempts: 0 };
+    await db.account.upsert({ where: { email: a.email }, update: data, create: { email: a.email, ...data } });
+  }
+
   const [nF, nL, nB] = await Promise.all([db.facility.count(), db.lock.count(), db.schoolBlock.count()]);
   console.log(`Seed OK: ${nF} obiektów, ${nL} zamków, ${nB} blokad, PIN trenera KS Siatkarz: ${COACH_PIN}`);
   console.log(`Demo ${demoDay}: Anna, ${orlik.name} ${ticket.from}–${ticket.to}, PIN ${annaPin}`);
+  console.log(`Konta paneli (hasło: ${DEMO_PASSWORD}): ${staffAccounts.map((a) => a.email).join(", ")}`);
   console.log(`Festyn szkolny ${saturday} 10:00–14:00 odwołał rezerwację Anny ${cancelled.from}–${cancelled.to}`);
 }
 

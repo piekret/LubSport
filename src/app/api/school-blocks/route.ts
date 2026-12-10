@@ -1,8 +1,10 @@
 // Blokady szkoły: dyrektor zmienia plan (S3). Właściciel: A.
-import { connection, type NextRequest } from "next/server";
+import { after, connection, type NextRequest } from "next/server";
 import { db, writeTransaction } from "@/lib/db";
+import { notifyCancelledBySchool } from "@/lib/notify";
 import { expireOverdue } from "@/lib/reservations";
-import { collidesWithSchool, isValidDate, isValidTime } from "@/lib/slots";
+import { cancellationRecipients, reservationsHitByBlock } from "@/lib/school-blocks";
+import { isValidDate, isValidTime } from "@/lib/slots";
 import { ACTIVE_STATUSES, RES } from "@/lib/status";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
   if (from >= to) return error("Godzina końca musi być późniejsza niż początku", 400);
 
   const result = await writeTransaction(async (tx) => {
-    const facility = await tx.facility.findUnique({ where: { id: facilityId }, select: { id: true } });
+    const facility = await tx.facility.findUnique({ where: { id: facilityId }, select: { id: true, name: true } });
     if (!facility) return error("Nie ma takiego obiektu", 404);
 
     const block = await tx.schoolBlock.create({ data: { facilityId, date, from, to, reason } });
@@ -54,17 +56,20 @@ export async function POST(request: Request) {
       where: { facilityId, date, status: { in: ACTIVE_STATUSES } },
       orderBy: { from: "asc" },
     });
-    const hit = active.filter((r) => collidesWithSchool(r, [block]));
+    const hit = reservationsHitByBlock(block, active);
     if (hit.length > 0) {
       await tx.reservation.updateMany({
         where: { id: { in: hit.map((r) => r.id) } },
         data: { status: RES.ANULOWANA },
       });
     }
-    return { block, cancelled: hit };
+    return { block, cancelled: hit, facilityName: facility.name };
   });
 
   if (result instanceof Response) return result;
+  // Mieszkańcy z kontem dostają mail po odpowiedzi; błąd maila nie cofa blokady (notify łapie i loguje).
+  const recipients = cancellationRecipients(result.cancelled);
+  after(() => notifyCancelledBySchool({ facilityName: result.facilityName, reason, recipients }));
   return Response.json(
     {
       block: blockView(result.block),

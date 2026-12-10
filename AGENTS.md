@@ -61,7 +61,8 @@ src/app/api/locks/…                      C
 src/app/api/operator/…                   D
 src/app/page.tsx                         B („Zaloguj jako…”)
 src/app/obiekty/[id]/page.tsx            B (siatka tygodnia)
-src/app/platnosc/[id]/page.tsx           A (mock płatności, odliczanie, odpytywanie)
+src/app/zamowienie/[id]/page.tsx         C (mock płatności zamówienia, odliczanie, odpytywanie)
+src/app/moje/                            A (moje rezerwacje)
 src/components/Bilet.tsx                 B (bilet z PIN-em, używa go A)
 src/app/trener/page.tsx                  B
 src/app/dyrektor/page.tsx                B
@@ -87,9 +88,9 @@ Zmieniaj pliki tylko w zakresie zadania, o które poproszono. **Kontrakt endpoin
    - `Reservation.status`: `OCZEKUJE | OPLACONA | WYGASLA | ANULOWANA | ZAKONCZONA`
    - `Event.type`: `OTWARCIE | ODMOWA | BLOKADA | BATERIA`; `Alert.kind`: `ZGADYWANIE_KODU | NISKA_BATERIA`
    Trzymaj te wartości w stałych / unii typów TS, żeby nie było literówek.
-3. **PIN tylko po płatności:** `pin` ustawia wyłącznie `POST /api/reservations/:id/pay` (status `OCZEKUJE` → `OPLACONA`, przed `expiresAt`).
+3. **PIN tylko po płatności:** `pin` ustawia wyłącznie `POST /api/orders/:id/pay` (status `OCZEKUJE` → `OPLACONA`, przed `expiresAt`).
 4. **Wygasanie „leniwe”:** `expireOverdue()` na początku każdego endpointu rezerwacji i slotów. Bez crona, bez workerów, bez `setInterval` na serwerze.
-5. **Serwer nie ufa frontendowi:** `POST /api/reservations` ponownie sprawdza kolizje z `SchoolBlock` i z rezerwacjami `OCZEKUJE`/`OPLACONA`; przy kolizji zwraca **409**.
+5. **Serwer nie ufa frontendowi:** `POST /api/orders` ponownie sprawdza kolizje z `SchoolBlock` i z rezerwacjami `OCZEKUJE`/`OPLACONA`; przy kolizji zwraca **409**.
 6. **Bezpiecznik dyrektora jest w dwóch miejscach:** na serwerze (sloty/rezerwacje) **i** w `verifyPin` (kłódka). Nie usuwaj żadnego z nich.
 7. **Kryptografia tylko przez `@noble/hashes`.** Nigdy `crypto.subtle` ani `node:crypto` w kodzie, który trafia do przeglądarki, bo na tablecie przez `http://192.168…` `crypto.subtle` nie istnieje. `src/lib/codes.ts` musi działać i w Node, i w przeglądarce: bez importów serwerowych.
 8. `EXPIRY_SECONDS` z `.env` (60 na demo, 900 normalnie). Nie wpisuj tej wartości na sztywno.
