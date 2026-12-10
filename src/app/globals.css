@@ -44,6 +44,9 @@
   --color-board-line: #a9c2b5;
   --color-corridor: #e9eeeb;
 
+  /* Skrzydło drzwi w panelu operatora */
+  --color-door: #4a5560;
+
   /* Urządzenie (kłódka) */
   --color-housing: #2b2f34;
   --color-housing-edge: #1d2024;
