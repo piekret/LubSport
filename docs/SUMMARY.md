@@ -68,7 +68,7 @@ Rozważano 5 koncepcji: K1 kody offline, K2 centrum dyspozytorskie, K3 kalendarz
 
 | Rola | Co robi | Ekran |
 |---|---|---|
-| Mieszkaniec (np. „Anna”) | przegląda tydzień obiektu, rezerwuje, płaci (mock), dostaje bilet z PIN-em | `/`, `/obiekty/[id]`, `/platnosc/[id]` |
+| Mieszkaniec (np. „Anna”) | przegląda tydzień obiektu, rezerwuje, płaci (mock), dostaje bilet z PIN-em | `/`, `/obiekty/[id]`, `/zamowienie/[id]`, `/moje` |
 | Trener (KS Siatkarz) | widzi swój stały kod i godziny | ekran trenera |
 | Dyrektor szkoły | dodaje blokady (dzień otwarty, remont); kolidujące rezerwacje są anulowane | `/dyrektor` |
 | Operator MOSiR (dyspozytor) | widzi zamki, baterie, alerty; wydaje kod serwisowy | `/operator` |
@@ -104,7 +104,7 @@ Daty `"YYYY-MM-DD"`, godziny `"HH:MM"`, statusy jako polskie stringi (`OCZEKUJE 
 
 ### Przepływ rezerwacji
 ```
-wolny slot → POST /api/reservations → OCZEKUJE (expiresAt = now + EXPIRY_SECONDS)
+wybrane sloty → POST /api/orders → OCZEKUJE (expiresAt = now + EXPIRY_SECONDS)
    ├─ „Zapłać”  → OPLACONA + PIN (generatePin) → bilet → po czasie ZAKONCZONA
    ├─ „Porzuć” / minął czas → WYGASLA (slot wolny, PIN nigdy nie powstał)
    └─ dyrektor dodaje blokadę → ANULOWANA (PIN trafia na listę revoked)
@@ -144,7 +144,7 @@ Prawdziwe płatności (PayU/P24), prawdziwe OAuth, Wallet / Google Pay, raport d
 
 Gdy dokumenty się różnią, obowiązuje kolejność: **kod w repo → [KROK_PO_KROKU.md](KROK_PO_KROKU.md) (kontrakt API, tabela 1.3) → [AGENTS.md](../AGENTS.md) → [PLAN.md](PLAN.md)**.
 PLAN.md to wcześniejsza wersja koncepcji. Te miejsca są w nim nieaktualne:
-- endpoint płatności to `POST /api/reservations/:id/pay` i `/abandon` (nie `/api/payments/...`);
+- endpoint płatności to `POST /api/orders/:id/pay` i `/abandon` (nie `/api/payments/...`);
 - wygasanie jest „leniwe”, bez joba co minutę;
 - okna kodów mają krok 15 min, nie 30;
 - podział ról się zmienił: obowiązuje [PODZIAL_ZADAN.md](PODZIAL_ZADAN.md) (B ma prostsze zadania i nie występuje na pitchu, D koduje alerty i API operatora oraz prowadzi pitch, strona płatności jest u A, ekran operatora u C).

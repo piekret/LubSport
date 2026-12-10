@@ -53,33 +53,33 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 |---|---|---|
 | `GET /api/facilities` | lista obiektów | A |
 | `GET /api/facilities/:id/week?start=2026-12-14` | sloty tygodnia: `{date, from, to, state: "szkola"\|"wolny"\|"zajety"}` | A |
-| `POST /api/reservations` `{facilityId, date, from, to, userName}` | `{id, status, expiresAt}` lub błąd 409 | A |
-| `GET /api/reservations/:id` | `{id, status, expiresAt, pin?, facility, date, from, to}` | A |
-| `POST /api/reservations/:id/pay` | rezerwacja ze statusem `OPLACONA` i PIN-em | A |
-| `POST /api/reservations/:id/abandon` | rezerwacja ze statusem `WYGASLA` | A |
-| `GET /api/reservations?user=Anna` | „Moje rezerwacje”: `[{id, orderId, status, date, from, to, price, pin, facility: {id, name, locks}}]`; `pin` tylko przy `OPLACONA`; bez `user` 400 | A |
+| `GET /api/reservations?user=Anna` | „Moje rezerwacje” w przeglądarce: `[{id, orderId, status, date, from, to, price, pin, facility: {id, name, locks}}]`; `pin` tylko przy `OPLACONA`; bez `user` 400. Do usunięcia, gdy `/moje` przejdzie na konta (`/api/me`) | A |
 | `POST /api/orders` `{facilityId, userName, slots: [{date, from, to}]}` | `{id, expiresAt}`; sąsiednie godziny łączone w jedną rezerwację, wszystko albo nic (409) | C |
 | `GET /api/orders/:id` | `{id, status, expiresAt, userName, total, facility, items: [{id, date, from, to, price, status, pin?}]}` | C |
-| `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło | C |
+| `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło. Rezerwacje z `accountId`: po odpowiedzi mail z PIN-ami, godzinami i zamkami (błąd maila nie psuje płatności) | C (mail: A) |
 | `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA` | C |
-| `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}` | A |
-| `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
+| `GET /api/school-blocks?facilityId=` | blokady obiektu (cotygodniowe i jednorazowe), bez logowania | A |
+| `POST /api/school-blocks` `{facilityId, date, from, to, reason}` (Bearer, rola `DYREKTOR`) | `{block, cancelled: Reservation[]}`; odwołanym z `accountId` mail „Szkoła zajęła termin, rezerwacja odwołana”; 401 bez tokenu, 403 inna rola | A |
+| `DELETE /api/school-blocks/:id` (Bearer, `DYREKTOR`; tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych; 401/403 | A |
 | `POST /api/series` | seria z PIN-em trenera | A + C |
 | `POST /api/locks/:id/sync` `{events, battery}` | `{facilityId, secret, schoolBlocks, series, revoked}` | C |
-| `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
-| `GET /api/operator/alerts` | nierozwiązane alerty | D |
-| `POST /api/operator/service-code` `{facilityId}` | `{pin, validUntil}` | D |
-| `POST /api/operator/alerts/:id/resolve` | alert z `resolved: true` | D |
-| `POST /api/operator/simulate-error` `{facilityId}` | `{pin}`: kod na godziny lekcji, tylko do demo | D |
-| `GET /api/series?club=…` | seria trenera (PIN, dni, godziny, ważność) | A |
+| `GET /api/operator/overview` (Bearer, rola `OPERATOR`) | obiekty, zamki, baterie, bieżące rezerwacje | D |
+| `GET /api/operator/alerts` (Bearer, `OPERATOR`) | nierozwiązane alerty | D |
+| `POST /api/operator/service-code` `{facilityId}` (Bearer, `OPERATOR`) | `{pin, validUntil}` | D |
+| `POST /api/operator/alerts/:id/resolve` (Bearer, `OPERATOR`) | alert z `resolved: true` | D |
+| `POST /api/operator/simulate-error` `{facilityId}` (Bearer, `OPERATOR`) | `{pin}`: kod na godziny lekcji, tylko do demo | D |
+| `GET /api/series[?facilityId=]` (Bearer, rola `TRENER`) | serie **klubu z konta trenera** (PIN, dni, godziny, ważność); parametr `club` jest ignorowany; 401/403 | A |
 | `GET /api/facilities` (dodane pola) | każdy obiekt ma też `district`, `lat`, `lng` (mapa w aplikacji mobilnej) | C |
 | `POST /api/auth/register` `{email, password}` | 201 `{email, needsVerification: true}`, mail z 6-cyfrowym kodem; 409, gdy konto już potwierdzone; 502, gdy mail nie wyszedł | C |
-| `POST /api/auth/verify` `{email, code}` | `{token, account: {id, email}}`; 400 zły kod (max 5 prób, kod ważny 15 min) | C |
-| `POST /api/auth/login` `{email, password}` | `{token, account}`; 401 złe dane; 403 `{needsVerification: true}` i nowy kod, gdy konto niepotwierdzone | C |
+| `POST /api/auth/verify` `{email, code}` | `{token, account: {id, email, role, clubName}}`; 400 zły kod (max 5 prób, kod ważny 15 min) | C |
+| `POST /api/auth/login` `{email, password}` | `{token, account: {id, email, role, clubName}}`; 401 złe dane; 403 `{needsVerification: true}` i nowy kod, gdy konto niepotwierdzone | C |
 | `POST /api/auth/resend` `{email}` | 200 zawsze (nie zdradza, czy konto istnieje); 429 przez 30 s po poprzednim | C |
 | `POST /api/auth/logout` (nagłówek `Authorization: Bearer <token>`) | `{ok: true}`, sesja usunięta | C |
-| `GET /api/me` (Bearer) | `{account, reservations: [{id, orderId, facility: {id, name, type, district}, date, from, to, price, status, expiresAt, pin?}]}`; 401 bez sesji | C |
+| `GET /api/me` (Bearer) | `{account: {id, email, role, clubName}, reservations: [{id, orderId, facility: {id, name, type, district}, date, from, to, price, status, expiresAt, pin?}]}`; 401 bez sesji | C |
 | `POST /api/orders` z nagłówkiem `Authorization: Bearer` | jak wyżej, ale `userName` = e-mail konta, a rezerwacje dostają `accountId`; zły token → 401 | C |
+
+Role kont (`Account.role`, String): `MIESZKANIEC` (domyślna przy rejestracji) `| DYREKTOR | OPERATOR | TRENER`; trener ma też `clubName`. Endpointy paneli sprawdzają rolę przez `requireRole(request, role)` z `src/lib/auth.ts`: brak lub zły token → **401**, inna rola → **403**. Konta paneli zakłada seed (`dyrektor@`, `operator@`, `trener@lubsport.test`, hasło `DEMO_PASSWORD`, domyślnie `lubsport-demo`).
+Stary przepływ pojedynczej rezerwacji (`POST /api/reservations`, `/api/reservations/:id`, `/pay`, `/abandon`, strona `/platnosc/[id]`) usunięty: rezerwacje powstają tylko przez `/api/orders`.
 
 ### 1.4 Struktura projektu i kto jest właścicielem plików
 ```
@@ -93,7 +93,7 @@ LubSport/
 ├── src/app/api/operator/…                ← D
 ├── src/app/page.tsx                      ← B (zaloguj jako…)
 ├── src/app/obiekty/[id]/page.tsx         ← B (siatka tygodnia)
-├── src/app/platnosc/[id]/page.tsx        ← A (mock płatności, odliczanie, odpytywanie)
+├── src/app/zamowienie/[id]/page.tsx      ← C (mock płatności zamówienia, odliczanie, odpytywanie)
 ├── src/components/Bilet.tsx              ← B (bilet z PIN-em, używa go A)
 ├── src/app/trener/page.tsx               ← B
 ├── src/app/dyrektor/page.tsx             ← B
