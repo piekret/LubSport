@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { normalizeEmail, passwordProblem } from "@/lib/account";
 import { hashPassword, issueVerifyCode } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { authLimiter, tooManyAttempts } from "@/lib/rate-limit";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
@@ -12,6 +13,9 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const email = normalizeEmail(body?.email);
   if (!email) return error("Podaj poprawny adres e-mail", 400);
+  // Każda rejestracja wysyła mail: max 5 na adres w 10 min.
+  const limit = authLimiter.take(`register:${email}`);
+  if (!limit.ok) return tooManyAttempts(limit.retryAfterSec);
   const problem = passwordProblem(body?.password);
   if (problem) return error(problem, 400);
 

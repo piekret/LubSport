@@ -4,7 +4,7 @@ import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { generatePin, toDate } from "../src/lib/codes";
-import { demoDate, nextSaturdayAfter } from "../src/lib/demo";
+import { demoCancelSlots, demoDate, nextSaturdayAfter } from "../src/lib/demo";
 import { seedStaff } from "./staff";
 
 const db = new PrismaClient();
@@ -134,8 +134,28 @@ async function main() {
       status: "ANULOWANA",
       expiresAt: new Date(),
       pin: generatePin(orlik.secret, orlik.id, cancelled.date, cancelled.from, cancelled.to, "jednorazowy"),
+      // Szkoła odwołuje zawsze z pełnym zwrotem.
+      cancelledBy: "SZKOLA",
+      cancelledAt: new Date(),
+      refund: orlik.pricePerHour,
     },
   });
+
+  // Demo odwołania ze zwrotem: jutro rano zwrot częściowy, pojutrze pełny (daty z demoCancelSlots).
+  const toCancel = demoCancelSlots(demoDay);
+  for (const slot of [toCancel.partial, toCancel.full]) {
+    await db.reservation.create({
+      data: {
+        facilityId: orlik.id,
+        userName: "Anna",
+        ...slot,
+        price: orlik.pricePerHour,
+        status: "OPLACONA",
+        expiresAt: new Date(),
+        pin: generatePin(orlik.secret, orlik.id, slot.date, slot.from, slot.to, "jednorazowy"),
+      },
+    });
+  }
 
   // Konta paneli i konto Anny (plan B): upsert, żeby seed nie kasował kont mieszkańców z aplikacji.
   // Hasło zawsze od nowa (DEMO_PASSWORD). Przypina też rezerwacje demo Anny do jej konta (/moje).
@@ -144,6 +164,9 @@ async function main() {
   const [nF, nL, nB] = await Promise.all([db.facility.count(), db.lock.count(), db.schoolBlock.count()]);
   console.log(`Seed OK: ${nF} obiektów, ${nL} zamków, ${nB} blokad, PIN trenera KS Siatkarz: ${COACH_PIN}`);
   console.log(`Demo ${demoDay}: Anna, ${orlik.name} ${ticket.from}–${ticket.to}, PIN ${annaPin}`);
+  console.log(
+    `Do odwołania: ${toCancel.partial.date} ${toCancel.partial.from} (zwrot częściowy), ${toCancel.full.date} ${toCancel.full.from} (zwrot pełny)`,
+  );
   console.log(`Festyn szkolny ${saturday} 10:00–14:00 odwołał rezerwację Anny ${cancelled.from}–${cancelled.to}`);
 }
 

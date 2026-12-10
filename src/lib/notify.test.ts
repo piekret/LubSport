@@ -57,7 +57,7 @@ describe("notifyPaidOrder", () => {
 });
 
 describe("notifyCancelledBySchool", () => {
-  const items = [{ date: "2026-12-15", from: "19:00", to: "20:00" }];
+  const items = [{ date: "2026-12-15", from: "19:00", to: "20:00", refund: 80 }];
 
   it("błąd jednego maila nie zatrzymuje pozostałych", async () => {
     findAccounts.mockResolvedValue([

@@ -4,7 +4,10 @@ import { collidesWithSchool, type DatedRange } from "./slots";
 import { ACTIVE_STATUSES } from "./status";
 import type { TimeBlock } from "./codes";
 
-type Reservation = DatedRange & { id: number; status: string; accountId: number | null };
+type Reservation = DatedRange & { id: number; status: string; accountId: number | null; price: number };
+
+/** Odwołany termin w mailu: szkoła zawsze zwraca całą cenę (to samo trafia do `Reservation.refund`). */
+export type CancelledItem = DatedRange & { refund: number };
 
 /**
  * Rezerwacje do odwołania: aktywne (czekające na płatność i opłacone), które nachodzą na blokadę.
@@ -21,13 +24,12 @@ export function reservationsHitByBlock<R extends Reservation>(block: TimeBlock, 
  * Rezerwacje bez konta („Zaloguj jako…” w przeglądarce) i nieopłacone pomijamy: nie ma komu pisać
  * albo nie ma czego zwracać (nieopłacona po prostu znika z koszyka).
  */
-export function cancellationRecipients<R extends Reservation>(
-  hit: readonly R[],
-): { accountId: number; items: R[] }[] {
-  const byAccount = new Map<number, R[]>();
+export function cancellationRecipients(hit: readonly Reservation[]): { accountId: number; items: CancelledItem[] }[] {
+  const byAccount = new Map<number, CancelledItem[]>();
   for (const r of hit) {
     if (r.accountId == null || r.status !== "OPLACONA") continue;
-    byAccount.set(r.accountId, [...(byAccount.get(r.accountId) ?? []), r]);
+    const item = { date: r.date, from: r.from, to: r.to, refund: r.price };
+    byAccount.set(r.accountId, [...(byAccount.get(r.accountId) ?? []), item]);
   }
   return [...byAccount].map(([accountId, items]) => ({
     accountId,

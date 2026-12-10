@@ -14,6 +14,7 @@ import Credentials from "next-auth/providers/credentials";
 import { normalizeEmail } from "@/lib/account";
 import { verifyPassword } from "@/lib/password";
 import { db } from "@/lib/db";
+import { authLimiter } from "@/lib/rate-limit";
 import { demoAccountFor, displayName, isRole, ROLE, type Role } from "@/lib/roles";
 
 declare module "next-auth" {
@@ -61,9 +62,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const email = normalizeEmail(credentials?.email);
         const password = typeof credentials?.password === "string" ? credentials.password : "";
         if (!email || !password) return null;
+        // Ten sam limit co POST /api/auth/login: 5 nieudanych prób na adres w 10 min, potem odmowa.
+        const key = `login:${email}`;
+        if (!authLimiter.check(key).ok) return null;
         const account = await db.account.findUnique({ where: { email } });
-        if (!account || !account.verifiedAt) return null;
-        if (!(await verifyPassword(password, account.passwordHash))) return null;
+        if (!account || !account.verifiedAt || !(await verifyPassword(password, account.passwordHash))) {
+          authLimiter.hit(key);
+          return null;
+        }
         return toUser(account);
       },
     }),
