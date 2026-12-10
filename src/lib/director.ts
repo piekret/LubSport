@@ -1,6 +1,6 @@
 // Logika panelu dyrektora (bez UI): streszczenie planu szkoły i podgląd kolizji. Właściciel: C (ekran B).
 // Importy względne, bo Vitest nie rozwiązuje aliasu `@/`.
-import { toHHMM, toMin } from "./codes";
+import { toDate, toHHMM, toMin } from "./codes";
 import { overlaps, type Slot } from "./slots";
 
 export interface Block {
@@ -84,4 +84,49 @@ export function nextSaturday(today: Date): Date {
 export function alreadyBlocked(slots: Slot[], date: string, from: string, to: string): boolean {
   const inRange = slots.filter((s) => s.date === date && overlaps(s.from, s.to, from, to));
   return inRange.length > 0 && inRange.every((s) => s.state === "szkola");
+}
+
+/** Siatka miesiąca od poniedziałku: pełne tygodnie (5 albo 6 wierszy) jako daty "YYYY-MM-DD". */
+export function monthGrid(year: number, month: number): string[][] {
+  const first = new Date(year, month, 1);
+  const start = new Date(year, month, 1 - ((first.getDay() + 6) % 7));
+  const last = new Date(year, month + 1, 0);
+  const weeks: string[][] = [];
+  const d = new Date(start);
+  while (d <= last) {
+    const week: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      week.push(toDate(d));
+      d.setDate(d.getDate() + 1);
+    }
+    weeks.push(week);
+  }
+  return weeks;
+}
+
+/** Ile godzin dnia jest zarezerwowanych, a ile zajmuje szkoła. */
+export function daySummary(slots: Slot[], date: string): { booked: number; school: number } {
+  let booked = 0;
+  let school = 0;
+  for (const s of slots) {
+    if (s.date !== date) continue;
+    if (s.state === "zajety") booked++;
+    else if (s.state === "szkola") school++;
+  }
+  return { booked, school };
+}
+
+/**
+ * Wybór godzin kliknięciami: pierwsze kliknięcie zaznacza jedną godzinę, drugie rozciąga zakres
+ * do klikniętej godziny, trzecie zaczyna od nowa. Godziny to początki slotów, np. "09:00".
+ */
+export function pickHours(
+  current: { from: string; to: string; anchor: string | null } | null,
+  hour: string,
+  slotMin = 60,
+): { from: string; to: string; anchor: string | null } {
+  const end = (h: string) => toHHMM(toMin(h) + slotMin);
+  if (!current || current.anchor === null) return { from: hour, to: end(hour), anchor: hour };
+  const a = current.anchor;
+  return hour < a ? { from: hour, to: end(a), anchor: null } : { from: a, to: end(hour), anchor: null };
 }

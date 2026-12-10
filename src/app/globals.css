@@ -37,6 +37,12 @@
   --color-pool: #1b5d8c; /* basen: woda */
   --color-pool-bg: #e1edf5;
 
+  /* Panel placówki (dyrektor): granat urzędowy. Biały tekst na civic: 11:1. */
+  --color-civic: #1d3b5c;
+  --color-civic-strong: #142b44;
+  --color-civic-bg: #e8eef5;
+  --color-civic-line: #b7c7d9;
+
   /* Urządzenie (kłódka) */
   --color-housing: #2b2f34;
   --color-housing-edge: #1d2024;
@@ -102,6 +108,20 @@
   }
   .btn-primary:hover:not(:disabled) {
     background: var(--color-ink-soft);
+  }
+  .btn-civic {
+    background: var(--color-civic);
+    color: #fff;
+  }
+  .btn-civic:hover:not(:disabled) {
+    background: var(--color-civic-strong);
+  }
+  .btn-danger {
+    background: var(--color-danger);
+    color: #fff;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: #8f1c13;
   }
   .btn-secondary {
     background: var(--color-surface);

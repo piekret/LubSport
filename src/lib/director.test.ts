@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alreadyBlocked, busyInRange, nextSaturday, upcomingEvents, weekdaysLabel, weeklyPlan, type Block } from "./director";
+import { alreadyBlocked, busyInRange, daySummary, monthGrid, pickHours, nextSaturday, upcomingEvents, weekdaysLabel, weeklyPlan, type Block } from "./director";
 import type { Slot } from "./slots";
 
 const block = (b: Partial<Block>): Block => ({
@@ -65,5 +65,35 @@ describe("director", () => {
     const slots = [slot("09:00", "10:00", "szkola"), slot("10:00", "11:00", "szkola"), slot("11:00", "12:00", "wolny")];
     expect(alreadyBlocked(slots, "2026-12-19", "09:00", "11:00")).toBe(true);
     expect(alreadyBlocked(slots, "2026-12-19", "09:00", "12:00")).toBe(false);
+  });
+
+  it("siatka grudnia 2026 zaczyna się w poniedziałek 30.11 i ma 5 tygodni", () => {
+    const weeks = monthGrid(2026, 11);
+    expect(weeks).toHaveLength(5);
+    expect(weeks[0][0]).toBe("2026-11-30");
+    expect(weeks[0][1]).toBe("2026-12-01");
+    expect(weeks[4][6]).toBe("2027-01-03");
+  });
+
+  it("liczy godziny zarezerwowane i szkolne w dniu", () => {
+    const slots: Slot[] = [
+      { date: "2026-12-14", from: "08:00", to: "09:00", state: "szkola" },
+      { date: "2026-12-14", from: "16:00", to: "17:00", state: "zajety" },
+      { date: "2026-12-14", from: "17:00", to: "18:00", state: "wolny" },
+      { date: "2026-12-15", from: "16:00", to: "17:00", state: "zajety" },
+    ];
+    expect(daySummary(slots, "2026-12-14")).toEqual({ booked: 1, school: 1 });
+  });
+
+  it("wybiera zakres godzin dwoma kliknięciami, w obie strony", () => {
+    const one = pickHours(null, "10:00");
+    expect(one).toEqual({ from: "10:00", to: "11:00", anchor: "10:00" });
+    expect(pickHours(one, "13:00")).toEqual({ from: "10:00", to: "14:00", anchor: null });
+    expect(pickHours(one, "08:00")).toEqual({ from: "08:00", to: "11:00", anchor: null });
+    expect(pickHours({ from: "08:00", to: "11:00", anchor: null }, "15:00")).toEqual({
+      from: "15:00",
+      to: "16:00",
+      anchor: "15:00",
+    });
   });
 });
