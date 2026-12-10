@@ -59,7 +59,10 @@ model Reservation {
   status     String // OCZEKUJE | OPLACONA | WYGASLA | ANULOWANA | ZAKONCZONA
   expiresAt  DateTime
   pin        String? // powstaje DOPIERO po płatności
+  orderId    String? // zamówienie z kilku terminów: wspólna płatność i jeden licznik czasu
   createdAt  DateTime @default(now())
+
+  @@index([orderId])
 }
 
 /// Klub na semestr: kod cykliczny
