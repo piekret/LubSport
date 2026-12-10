@@ -167,7 +167,7 @@ export default function Timetable({
       <div className="hidden grid-cols-[3.75rem_repeat(7,minmax(0,1fr))] border-b border-line md:grid">
         <div />
         {days.map((d, i) => (
-          <div key={d} className="border-l border-line px-2.5 py-3">
+          <div key={d} className="border-l border-line-strong/60 px-2.5 py-3">
             <span className="block text-[13px] text-muted">{WEEKDAYS[i]}</span>
             <span
               className={
@@ -198,7 +198,7 @@ export default function Timetable({
           {hours.map((h) => (
             <div
               key={h}
-              className="border-t border-line/70 pt-1 pr-2 text-right text-[12px] text-muted tabular-nums first:border-t-0"
+              className="border-t border-line-strong/60 pt-1 pr-2 text-right text-[12px] font-medium text-ink-soft tabular-nums first:border-t-0"
             >
               {h}
             </div>
@@ -217,7 +217,7 @@ export default function Timetable({
               role="group"
               aria-label={dayName(d)}
               className={
-                "relative border-l border-line " +
+                "relative border-l border-line-strong/60 " +
                 (d === activeDay ? "grid" : "hidden md:grid") +
                 (d === today ? " bg-board-bg/35" : "")
               }
@@ -242,12 +242,19 @@ export default function Timetable({
                     style={{ gridRow: i + 1, gridColumn: 1 }}
                     aria-label={`${dayName(d)}, ${h}, ${past ? "minęło" : state}`}
                     className={
-                      "border-t border-line/70 transition-colors first:border-t-0 " +
+                      "group relative border-t border-line-strong/60 text-left transition-colors first:border-t-0 " +
                       (past
-                        ? "bg-subtle/70"
-                        : "hover:bg-board-bg focus-visible:z-30 focus-visible:bg-board-bg")
+                        ? "bg-subtle"
+                        : (i % 2 ? "bg-subtle/40 " : "") +
+                          "hover:bg-board-bg hover:shadow-[inset_0_0_0_2px_var(--color-board)] focus-visible:z-30 focus-visible:bg-board-bg")
                     }
-                  />
+                  >
+                    {!past && (
+                      <span className="pointer-events-none absolute inset-y-0 left-2 hidden items-center gap-1 text-[12px] font-semibold text-board tabular-nums group-hover:flex group-focus-visible:flex">
+                        + {h}
+                      </span>
+                    )}
+                  </button>
                 );
               })}
 
