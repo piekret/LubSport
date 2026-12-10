@@ -4,7 +4,7 @@
 // Sąsiednie godziny tego samego dnia łączymy w jedną rezerwację (jeden PIN, maks. 4 h).
 // Wszystko albo nic: przy kolizji choćby jednego terminu nie powstaje żadna rezerwacja (409).
 import { connection } from "next/server";
-import { accountFromRequest } from "@/lib/auth";
+import { currentAccount } from "@/lib/session";
 import { writeTransaction } from "@/lib/db";
 import { newOrderId } from "@/lib/order-view";
 import { MAX_ORDER_SLOTS, hasInternalOverlap, hoursOf, mergeSlots } from "@/lib/orders";
@@ -33,7 +33,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return error("Nieprawidłowe dane", 400);
   const { facilityId, slots } = body as Record<string, unknown>;
-  const account = request.headers.has("authorization") ? await accountFromRequest(request) : null;
+  // Konto z aplikacji (Bearer) albo ze strony (ciasteczko Auth.js, plan B). Bez logowania: imię z formularza.
+  const account = await currentAccount(request);
   if (request.headers.has("authorization") && !account) return error("Zaloguj się ponownie", 401);
   const userName = account ? account.email : typeof body.userName === "string" ? body.userName.trim() : "";
   if (typeof facilityId !== "string" || !facilityId) return error("Brak obiektu", 400);

@@ -8,7 +8,7 @@ import ResidentHeader from "@/components/ResidentHeader";
 import { Icon } from "@/components/ui/Icon";
 import { groupMyReservations, type MyReservation } from "@/lib/my-reservations";
 import { parseDate } from "@/lib/slots";
-import { useUserName } from "@/lib/use-browser-state";
+import { useAccount } from "@/lib/use-account";
 
 const POLL_MS = 5000;
 
@@ -16,22 +16,25 @@ const dzien = (date: string) =>
   parseDate(date).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
 
 export default function MyReservations() {
-  const name = useUserName();
+  // Konto z sesji strony (Auth.js). GET /api/me rozpoznaje je po ciasteczku, tak jak aplikację po tokenie.
+  const { status } = useAccount();
+  const zalogowany = status === "authenticated";
   // Lista i chwila pobrania razem: zegar czytamy dopiero w przeglądarce, nie przy prerenderze.
   const [data, setData] = useState<{ items: MyReservation[]; now: Date } | null>(null);
   const [offline, setOffline] = useState(false);
 
   const load = useCallback(async () => {
-    if (!name) return;
+    if (!zalogowany) return;
     try {
-      const res = await fetch("/api/reservations?user=" + encodeURIComponent(name), { cache: "no-store" });
+      const res = await fetch("/api/me", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
-      setData({ items: await res.json(), now: new Date() });
+      const body = (await res.json()) as { reservations: MyReservation[] };
+      setData({ items: body.reservations, now: new Date() });
       setOffline(false);
     } catch {
       setOffline(true); // spróbujemy przy następnym odpytaniu
     }
-  }, [name]);
+  }, [zalogowany]);
 
   useEffect(() => {
     const first = setTimeout(load, 0);
@@ -42,7 +45,7 @@ export default function MyReservations() {
     };
   }, [load]);
 
-  if (!name) {
+  if (status === "unauthenticated") {
     return (
       <Shell>
         <section className="panel p-5">

@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import RequireRole from "@/components/RequireRole";
 import DirectorPanel from "./DirectorPanel";
 
 export const metadata: Metadata = { title: "Plan szkoły" };
@@ -18,5 +19,9 @@ export default function DirectorPage() {
 // Panel liczy „dziś” i domyślną sobotę, więc renderujemy go przy żądaniu, a nie przy buildzie.
 async function PanelAtRequestTime() {
   await connection();
-  return <DirectorPanel />;
+  return (
+    <RequireRole roles={["DYREKTOR"]}>
+      <DirectorPanel />
+    </RequireRole>
+  );
 }

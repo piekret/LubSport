@@ -58,20 +58,26 @@ Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Mieszkaniec A
 |---|---|
 | `npm run dev` / `npm run dev:lan` | serwer deweloperski (lokalnie / w sieci LAN) |
 | `npm test` | testy (Vitest) |
-| `npm run reset-demo` | czyści bazę i ładuje dane testowe od nowa |
+| `npm run reset-demo` | czyści bazę i ładuje dane testowe od nowa (z kontami personelu) |
+| `npm run db:staff` | zakłada albo aktualizuje konta demo bez kasowania bazy (po `git pull`: najpierw `npm run db:deploy`) |
 | `npm run db:studio` | podgląd bazy |
 | `npm run build` | build produkcyjny |
 
+Wdrożenie na serwer VPS, zmienne `AUTH_SECRET` / `DEMO_PASSWORD` / `DEMO_QUICK_LOGIN` i lista rzeczy do dokończenia:
+[WDROZENIE.md](WDROZENIE.md) (logowanie: sekcja 11).
+
 ## Dane demo
 
-Na ekranie „Zaloguj jako…” są cztery role demonstracyjne.
+Strona `/` jest dla jury i do logowania personelu (e-mail i hasło, Auth.js). Mieszkaniec korzysta z aplikacji mobilnej.
+Przy `DEMO_QUICK_LOGIN=1` na stronie startowej są przyciski „Szybkie logowanie”. Hasło kont to `DEMO_PASSWORD` z `.env`
+(puste = `lubsport-demo`). Lokalnie w `.env` potrzebny jest też `AUTH_SECRET` (`npx auth secret`).
 
-| Rola | Zakres roli |
-|---|---|
-| Mieszkaniec Anna | Lista obiektów i proces rezerwacji |
-| Trener KS Siatkarz | Kod cykliczny klubu |
-| Dyrektor szkoły | Blokady szkolne |
-| Operator MOSiR | Stan zamków, alerty i kody serwisowe |
+| Konto | Rola | Ekran |
+|---|---|---|
+| `dyrektor@lubsport.test` | Dyrektor szkoły | `/dyrektor`: blokady, podgląd odwołań, lista odwołanych |
+| `operator@lubsport.test` | Operator MOSiR | `/operator`: mapa zamków, alerty, kody serwisowe |
+| `trener@lubsport.test` | Trener KS Siatkarz | `/trener`: kod cykliczny klubu |
+| `anna@lubsport.test` | Mieszkaniec (plan B w przeglądarce) | `/obiekty`, `/moje` |
 
 | Obiekt | ID | Cena za godzinę |
 |---|---|---:|

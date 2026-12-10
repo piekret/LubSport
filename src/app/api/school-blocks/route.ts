@@ -6,6 +6,7 @@ import { expireOverdue } from "@/lib/reservations";
 import { cancellationRecipients, reservationsHitByBlock } from "@/lib/school-blocks";
 import { isValidDate, isValidTime } from "@/lib/slots";
 import { ACTIVE_STATUSES, RES } from "@/lib/status";
+import { requireStaff } from "@/lib/session";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
@@ -22,6 +23,9 @@ const blockView = (b: {
 // GET /api/school-blocks?facilityId=sala-1 → blokady obiektu (cotygodniowe i jednorazowe), dla panelu dyrektora.
 export async function GET(request: NextRequest) {
   await connection();
+  // Trener też czyta wydarzenia szkoły (jego ekran pokazuje, kiedy sala jest zajęta).
+  const who = await requireStaff(request, ["DYREKTOR", "OPERATOR", "TRENER"]);
+  if (who instanceof Response) return who;
   const facilityId = request.nextUrl.searchParams.get("facilityId");
   const blocks = await db.schoolBlock.findMany({
     where: facilityId ? { facilityId } : {},
@@ -35,6 +39,8 @@ export async function GET(request: NextRequest) {
 // PIN-y anulowanych trafiają do kłódki na listę `revoked` przy najbliższym sync (endpoint C).
 export async function POST(request: Request) {
   await connection();
+  const who = await requireStaff(request, ["DYREKTOR"]);
+  if (who instanceof Response) return who;
   await expireOverdue();
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

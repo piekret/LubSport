@@ -2,9 +2,12 @@ import { connection } from "next/server";
 import { toDate, toHHMM } from "@/lib/codes";
 import { db } from "@/lib/db";
 import { RES } from "@/lib/status";
+import { requireStaff } from "@/lib/session";
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
+  const who = await requireStaff(request, ["OPERATOR"]);
+  if (who instanceof Response) return who;
 
   const now = new Date();
   const date = toDate(now);
@@ -17,6 +20,9 @@ export async function GET() {
       name: true,
       type: true,
       school: true,
+      district: true,
+      lat: true, // pinezki na mapie operatora
+      lng: true,
       locks: {
         orderBy: { id: "asc" },
         select: { id: true, name: true, battery: true, lastSyncAt: true },
