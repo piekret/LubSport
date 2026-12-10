@@ -70,6 +70,10 @@ src/app/operator/page.tsx                C (ekran; dane z API D)
 README.md                                D
 ```
 
+**Aplikacja mobilna** (`mobile/`, Expo, właściciel: C): telefon = aplikacja mieszkańca (mapa, rezerwacja, płatność, bilety), iPad = pinpad kłódki.
+Logikę kodów bierze z `src/lib/` (`codes.ts`, `lock.ts`, `slots.ts`…), więc te pliki **muszą zostać bez importów serwerowych**. Uruchomienie: [mobile/README.md](mobile/README.md).
+Konta i maile (Resend): `src/lib/auth.ts`, `src/lib/account.ts`, `src/lib/mail.ts`, `src/app/api/auth/*`, `src/app/api/me`.
+
 Role (szczegóły i kolejność zadań: [docs/PODZIAL_ZADAN.md](docs/PODZIAL_ZADAN.md)):
 **A** backend + przepływ rezerwacji · **B** proste ekrany (mniejsze doświadczenie) · **C** kody, kłódka, ekran operatora · **D** alerty, API operatora, README, pitch.
 
@@ -115,7 +119,7 @@ Zmieniaj pliki tylko w zakresie zadania, o które poproszono. **Kontrakt endpoin
 
 ## Czego nie robimy (świadome cięcia)
 
-Prawdziwe OAuth (zamiast tego „Zaloguj jako…” z rolą w `localStorage`), prawdziwe płatności, Wallet, raport dla gminy, mapa, fizyczny sprzęt, natychmiastowe unieważnianie kodu offline (unieważnienie trafia do kłódki przy następnej synchronizacji przez listę `revoked`).
+OAuth i logowanie przez Google (mieszkaniec w aplikacji mobilnej ma konto e-mail + hasło + kod z maila; w webówce nadal „Zaloguj jako…” z rolą w `localStorage`), prawdziwe płatności, Wallet, raport dla gminy, fizyczny sprzęt, natychmiastowe unieważnianie kodu offline (unieważnienie trafia do kłódki przy następnej synchronizacji przez listę `revoked`).
 Nie dodawaj nowych zależności bez potrzeby. Hackathon premiuje działające demo, a nie architekturę.
 
 ## Git

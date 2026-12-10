@@ -64,7 +64,6 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA` | C |
 | `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}` | A |
 | `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
-| `POST /api/operator/door-check` `{lockId, pin, at?}` | `{ok, kind?, window?, reason?, reservation, validAt, lock, facility, checkedAt}`; zapis OTWARCIE/ODMOWA w dzienniku zamka, bez sekretu | D (logika: C) |
 | `POST /api/series` | seria z PIN-em trenera | A + C |
 | `POST /api/locks/:id/sync` `{events, battery}` | `{facilityId, secret, schoolBlocks, series, revoked}` | C |
 | `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
@@ -73,6 +72,14 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/operator/alerts/:id/resolve` | alert z `resolved: true` | D |
 | `POST /api/operator/simulate-error` `{facilityId}` | `{pin}`: kod na godziny lekcji, tylko do demo | D |
 | `GET /api/series?club=…` | seria trenera (PIN, dni, godziny, ważność) | A |
+| `GET /api/facilities` (dodane pola) | każdy obiekt ma też `district`, `lat`, `lng` (mapa w aplikacji mobilnej) | C |
+| `POST /api/auth/register` `{email, password}` | 201 `{email, needsVerification: true}`, mail z 6-cyfrowym kodem; 409, gdy konto już potwierdzone; 502, gdy mail nie wyszedł | C |
+| `POST /api/auth/verify` `{email, code}` | `{token, account: {id, email}}`; 400 zły kod (max 5 prób, kod ważny 15 min) | C |
+| `POST /api/auth/login` `{email, password}` | `{token, account}`; 401 złe dane; 403 `{needsVerification: true}` i nowy kod, gdy konto niepotwierdzone | C |
+| `POST /api/auth/resend` `{email}` | 200 zawsze (nie zdradza, czy konto istnieje); 429 przez 30 s po poprzednim | C |
+| `POST /api/auth/logout` (nagłówek `Authorization: Bearer <token>`) | `{ok: true}`, sesja usunięta | C |
+| `GET /api/me` (Bearer) | `{account, reservations: [{id, orderId, facility: {id, name, type, district}, date, from, to, price, status, expiresAt, pin?}]}`; 401 bez sesji | C |
+| `POST /api/orders` z nagłówkiem `Authorization: Bearer` | jak wyżej, ale `userName` = e-mail konta, a rezerwacje dostają `accountId`; zły token → 401 | C |
 
 ### 1.4 Struktura projektu i kto jest właścicielem plików
 ```
