@@ -12,9 +12,14 @@ Wymagany Node.js 20+.
 ```bash
 cp .env.example .env     # NAJPIERW: bez .env `npm install` się wywali
 npm install
-npm run db:migrate      # tworzy bazę SQLite i ładuje dane testowe
+npm run db:deploy       # przy pierwszym uruchomieniu tworzy tabele SQLite
+npm run db:seed         # przy pierwszym uruchomieniu ładuje dane demo do pustej bazy
 npm run dev             # http://localhost:3000
 ```
+
+W PowerShell skopiuj plik poleceniem `Copy-Item .env.example .env`.
+`npm run dev` i `npm run dev:lan` stosują oczekujące migracje przed startem serwera.
+Seed uruchom ręcznie tylko przy przygotowywaniu pustej bazy demo, ponieważ zastępuje istniejące dane.
 
 Z tabletu (symulator kłódki): `npm run dev:lan`, potem na tablecie `http://<IP-laptopa>:3000/lock/orlik-husarska-brama`.
 Laptop i tablet muszą być w tej samej sieci (w razie problemów: hotspot z telefonu).
