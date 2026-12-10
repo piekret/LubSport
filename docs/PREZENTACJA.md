@@ -15,13 +15,13 @@ iPad stoi na stole przodem do jury (najlepiej na stojaku). Kłódka jest powięk
 1. **Sieć:** laptop i iPad w tej samej sieci. Wi-Fi hackathonu zwykle izoluje urządzenia, więc od razu hotspot z telefonu (i drugi telefon w zapasie).
 2. Laptop, w katalogu repo:
    ```bash
-   npm run reset-demo        # czysta baza; w .env DEMO_DATE = dzień prezentacji
+   npm run reset-demo        # czysta baza + konta demo; w .env: DEMO_DATE = dzień prezentacji, AUTH_SECRET, DEMO_QUICK_LOGIN=1
    npm run dev:lan
    ```
    W drugim terminalu: `cd mobile && npx expo start`, potem `i` (Mac, symulator iOS) albo `a` (Windows, emulator Android z Google Play).
 3. **iPad:** Expo Go → zeskanuj QR → wybierz zamek **Orlik przy Husarskiej · Brama** (albo ten obiekt, który rezerwujecie w demo). Sprawdź, czy stopka mówi „Zsynchronizowano”. Jasność na maksimum, tryb Nie przeszkadzać, **Dostęp nadzorowany** włączony, ładowarka podpięta.
-4. **Konto:** jedno konto demo zarejestrowane wcześniej (żeby nie czekać na maila na scenie). Rejestrację na żywo robimy tylko, jeśli sieć i Resend działają na próbie: mail z kodem, który przychodzi w kilka sekund, robi wrażenie.
-5. Przeglądarka: zakładki `/operator` i `/dyrektor` otwarte, powiększenie 125%.
+4. **Konto w telefonie:** `anna@lubsport.test`, hasło z `DEMO_PASSWORD` (puste = `lubsport-demo`). Seed zakłada je przy `reset-demo` i przypina do niego rezerwacje demo, więc nie czekamy na maila na scenie. Rejestrację na żywo robimy tylko, jeśli sieć i Resend działają na próbie: mail z kodem, który przychodzi w kilka sekund, robi wrażenie.
+5. **Przeglądarka:** sesja logowania jest jedna na przeglądarkę, więc operator i dyrektor w **dwóch różnych oknach**: zwykłe okno → „Szybkie logowanie” → Operator MOSiR, okno prywatne (albo drugi profil) → Dyrektor szkoły. Powiększenie 125%.
 6. Próba całego skryptu z zegarem. Dwa razy.
 
 ## Skrypt (ok. 5 min)

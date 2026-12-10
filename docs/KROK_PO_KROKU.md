@@ -75,12 +75,12 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/auth/login` `{email, password}` | `{token, account: {id, email, role, clubName}}`; 401 złe dane; 403 `{needsVerification: true}` i nowy kod, gdy konto niepotwierdzone | C |
 | `POST /api/auth/resend` `{email}` | 200 zawsze (nie zdradza, czy konto istnieje); 429 przez 30 s po poprzednim | C |
 | `POST /api/auth/logout` (nagłówek `Authorization: Bearer <token>`) | `{ok: true}`, sesja usunięta | C |
-| `GET /api/me` (Bearer albo ciasteczko sesji strony) | `{account: {id, email, role, clubName}, reservations: [{id, orderId, facility: {id, name, type, district, locks}, date, from, to, price, status, expiresAt, pin?, refund, cancelledAt}]}`; 401 bez sesji | C, B |
+| `GET /api/me` (Bearer albo ciasteczko sesji strony) | `{account: {id, email, role, clubName}, reservations: [{id, orderId, facility: {id, name, type, district, locks}, date, from, to, price, status, expiresAt, pin?, refund, cancelledAt, cancelledBy}]}`; 401 bez sesji | C, B |
 | `POST /api/orders` z nagłówkiem `Authorization: Bearer` (albo ciasteczkiem strony) | jak wyżej, ale `userName` = e-mail konta, a rezerwacje dostają `accountId`; zły token → 401 | C |
-| `POST /api/me/reservations/:id/cancel` (Bearer) | odwołanie opłaconej rezerwacji: `{id, status: "ANULOWANA", price, refund, fee, feePercent}`; zwrot wg `src/lib/refund.ts` (100% do 24 h przed, potem coraz mniej, min. 20%); PIN trafia do `revoked`; 409 po starcie / nieopłacona; `GET /api/me` ma `refund` i `cancelledAt` | C |
+| `POST /api/me/reservations/:id/cancel` (Bearer albo ciasteczko sesji strony) | odwołanie opłaconej rezerwacji przez mieszkańca: `{id, status: "ANULOWANA", price, refund, fee, feePercent}`; zwrot wg `src/lib/refund.ts` (100% do 24 h przed, potem coraz mniej, min. 20%); `cancelledBy = "MIESZKANIEC"`, mail z potwierdzeniem i kwotą; PIN trafia do `revoked`; 401 bez logowania, 404 cudza, 409 po starcie / nieopłacona | C |
 | `/api/staff-auth/*` (Auth.js) | logowanie na stronie: `GET …/csrf`, `POST …/callback/haslo` `{email, password}`, `POST …/callback/demo` `{role}` (tylko `DEMO_QUICK_LOGIN=1`), `GET …/session`, `POST …/signout` | B |
 | `GET /api/school-blocks/preview?facilityId=&date=&from=&to=` (DYREKTOR) | `{reservations: [{id, userName, from, to, price, status}]}`: kogo odwoła blokada, nic nie zapisuje | B |
-| `GET /api/school-blocks/cancelled?facilityId=` (DYREKTOR) | `[{id, facilityId, facilityName, userName, date, from, to, price}]`: odwołane przez szkołę, od najnowszych | B |
+| `GET /api/school-blocks/cancelled?facilityId=` (DYREKTOR) | `[{id, facilityId, facilityName, userName, date, from, to, price}]`: odwołane przez szkołę (`cancelledBy` ≠ `MIESZKANIEC`), od najnowszych | B |
 | `GET /api/operator/overview` (dodane pola) | każdy obiekt ma też `district`, `lat`, `lng` (mapa operatora) | B |
 
 Role kont (`Account.role`, String): `MIESZKANIEC` (domyślna przy rejestracji) `| DYREKTOR | OPERATOR | TRENER`; trener ma też `clubName`.
