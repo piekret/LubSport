@@ -59,16 +59,16 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło. Rezerwacje z `accountId`: po odpowiedzi mail z PIN-ami, godzinami i zamkami (błąd maila nie psuje płatności) | C (mail: A) |
 | `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA` | C |
 | `GET /api/school-blocks?facilityId=` | blokady obiektu (cotygodniowe i jednorazowe), bez logowania | A |
-| `POST /api/school-blocks` `{facilityId, date, from, to, reason}` (Bearer, rola `DYREKTOR`) | `{block, cancelled: Reservation[]}`; odwołanym z `accountId` mail „Szkoła zajęła termin, rezerwacja odwołana”; 401 bez tokenu, 403 inna rola | A |
-| `DELETE /api/school-blocks/:id` (Bearer, `DYREKTOR`; tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych; 401/403 | A |
+| `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}`; odwołanym z `accountId` mail „Szkoła zajęła termin, rezerwacja odwołana” (błąd maila nie cofa blokady) | A |
+| `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
 | `POST /api/series` | seria z PIN-em trenera | A + C |
 | `POST /api/locks/:id/sync` `{events, battery}` | `{facilityId, secret, schoolBlocks, series, revoked}` | C |
-| `GET /api/operator/overview` (Bearer, rola `OPERATOR`) | obiekty, zamki, baterie, bieżące rezerwacje | D |
-| `GET /api/operator/alerts` (Bearer, `OPERATOR`) | nierozwiązane alerty | D |
-| `POST /api/operator/service-code` `{facilityId}` (Bearer, `OPERATOR`) | `{pin, validUntil}` | D |
-| `POST /api/operator/alerts/:id/resolve` (Bearer, `OPERATOR`) | alert z `resolved: true` | D |
-| `POST /api/operator/simulate-error` `{facilityId}` (Bearer, `OPERATOR`) | `{pin}`: kod na godziny lekcji, tylko do demo | D |
-| `GET /api/series[?facilityId=]` (Bearer, rola `TRENER`) | serie **klubu z konta trenera** (PIN, dni, godziny, ważność); parametr `club` jest ignorowany; 401/403 | A |
+| `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
+| `GET /api/operator/alerts` | nierozwiązane alerty | D |
+| `POST /api/operator/service-code` `{facilityId}` | `{pin, validUntil}` | D |
+| `POST /api/operator/alerts/:id/resolve` | alert z `resolved: true` | D |
+| `POST /api/operator/simulate-error` `{facilityId}` | `{pin}`: kod na godziny lekcji, tylko do demo | D |
+| `GET /api/series?club=…` | seria trenera (PIN, dni, godziny, ważność) | A |
 | `GET /api/facilities` (dodane pola) | każdy obiekt ma też `district`, `lat`, `lng` (mapa w aplikacji mobilnej) | C |
 | `POST /api/auth/register` `{email, password}` | 201 `{email, needsVerification: true}`, mail z 6-cyfrowym kodem; 409, gdy konto już potwierdzone; 502, gdy mail nie wyszedł | C |
 | `POST /api/auth/verify` `{email, code}` | `{token, account: {id, email, role, clubName}}`; 400 zły kod (max 5 prób, kod ważny 15 min) | C |
@@ -78,7 +78,7 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `GET /api/me` (Bearer) | `{account: {id, email, role, clubName}, reservations: [{id, orderId, facility: {id, name, type, district}, date, from, to, price, status, expiresAt, pin?}]}`; 401 bez sesji | C |
 | `POST /api/orders` z nagłówkiem `Authorization: Bearer` | jak wyżej, ale `userName` = e-mail konta, a rezerwacje dostają `accountId`; zły token → 401 | C |
 
-Role kont (`Account.role`, String): `MIESZKANIEC` (domyślna przy rejestracji) `| DYREKTOR | OPERATOR | TRENER`; trener ma też `clubName`. Endpointy paneli sprawdzają rolę przez `requireRole(request, role)` z `src/lib/auth.ts`: brak lub zły token → **401**, inna rola → **403**. Konta paneli zakłada seed (`dyrektor@`, `operator@`, `trener@lubsport.test`, hasło `DEMO_PASSWORD`, domyślnie `lubsport-demo`).
+Role kont (`Account.role`, String): `MIESZKANIEC` (domyślna przy rejestracji) `| DYREKTOR | OPERATOR | TRENER`; trener ma też `clubName`. Do zabezpieczania paneli służy `requireRole(request, role)` z `src/lib/auth.ts`: brak lub zły token → **401**, inna rola → **403**. **Jeszcze niewłączone:** `/api/operator/*` (`OPERATOR`), `POST`/`DELETE /api/school-blocks` (`DYREKTOR`) i `GET /api/series` (`TRENER`, tylko klub z konta) dostaną to razem z logowaniem i nagłówkiem `Authorization: Bearer` w panelach webowych, po uzgodnieniu z zespołem. Konta paneli zakłada seed (`dyrektor@`, `operator@`, `trener@lubsport.test`, hasło `DEMO_PASSWORD`, domyślnie `lubsport-demo`).
 Stary przepływ pojedynczej rezerwacji (`POST /api/reservations`, `/api/reservations/:id`, `/pay`, `/abandon`, strona `/platnosc/[id]`) usunięty: rezerwacje powstają tylko przez `/api/orders`.
 
 ### 1.4 Struktura projektu i kto jest właścicielem plików
