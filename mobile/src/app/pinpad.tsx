@@ -3,7 +3,7 @@
 // Menu serwisowe: przytrzymaj napis LubSport na obudowie przez 2 sekundy.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { findPinWindow, isSchoolTime, toDate, toHHMM } from "@shared/codes";
-import { applySync, initialLockState, lockNow, setBattery, tryPin, type LockState, type SyncResponse } from "@shared/lock";
+import { applySync, confirmAck, initialLockState, lockNow, setBattery, tryPin, type LockState, type SyncResponse } from "@shared/lock";
 import { useAudioPlayer } from "expo-audio";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,7 +20,8 @@ const LOCK_KEY = "lubsport-pinpad:lock";
 const stateKey = (lockId: string) => `lubsport-lock:${lockId}`;
 
 type Feedback = { kind: "ok" | "err"; message: string; detail?: string } | null;
-type Net = "ok" | "off" | "error";
+// unacked: plan zapisany na iPadzie, ale serwer jeszcze nie przyjął potwierdzenia (POST …/sync/ack).
+type Net = "ok" | "off" | "error" | "unacked";
 
 const DAYS = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
 
@@ -96,20 +97,36 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
     });
   }, [lockId]);
 
+  // Zwraca, czy stan trafił do pamięci iPada: potwierdzenie synchronizacji wysyłamy dopiero po zapisie.
   const update = useCallback(
-    (fn: (s: LockState) => LockState) => {
+    (fn: (s: LockState) => LockState): Promise<boolean> => {
       const cur = stateRef.current;
-      if (!cur) return;
+      if (!cur) return Promise.resolve(false);
       const next = fn(cur);
       stateRef.current = next;
       setState(next);
-      AsyncStorage.setItem(stateKey(lockId), JSON.stringify(next)).catch(() => {});
+      return AsyncStorage.setItem(stateKey(lockId), JSON.stringify(next)).then(
+        () => true,
+        () => false,
+      );
     },
     [lockId],
   );
 
-  // Synchronizacja co 3 s, gdy „Zasięg” jest włączony.
+  // Synchronizacja co 3 s, gdy „Zasięg” jest włączony. Jeden cykl naraz: sync + potwierdzenie mogą trwać dłużej niż 3 s.
+  const syncing = useRef(false);
   const sync = useCallback(async () => {
+    if (syncing.current) return;
+    syncing.current = true;
+    try {
+      await syncOnce();
+    } finally {
+      syncing.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockId, update]);
+
+  const syncOnce = async () => {
     const s = stateRef.current;
     if (!s) return;
     if (!s.online) {
@@ -122,12 +139,30 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
         body: { events: s.queue, battery: s.battery },
         timeoutMs: 4000,
       });
-      update((cur) => applySync(cur, res, sent));
-      setNet("ok");
+      const saved = await update((cur) => applySync(cur, res, sent));
+      if (!saved) {
+        // Bez zapisu nie potwierdzamy: panel dyrektora nie może pokazać planu, którego zamek nie ma.
+        setNet("unacked");
+        return;
+      }
     } catch {
       setNet("error");
+      return;
     }
-  }, [lockId, update]);
+    // Potwierdzenie zapisu. Nieudane zostaje w ackPending i leci znowu przy następnym cyklu.
+    const issuedAt = stateRef.current?.ackPending;
+    if (!issuedAt) {
+      setNet("ok");
+      return;
+    }
+    try {
+      await api(`/api/locks/${lockId}/sync/ack`, { body: { issuedAt }, timeoutMs: 4000 });
+      await update((cur) => confirmAck(cur, issuedAt));
+      setNet("ok");
+    } catch {
+      setNet("unacked");
+    }
+  };
 
   useEffect(() => {
     if (!state) return;
@@ -342,13 +377,15 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
 
       {/* Stopka poza urządzeniem: stan sieci (dyskretny, dla prowadzącego) */}
       <View style={st.foot}>
-        <View style={[st.netDot, { backgroundColor: !state.online ? "#e0a03a" : net === "ok" ? "#3ee07a" : "#ff4d3d" }]} />
+        <View style={[st.netDot, { backgroundColor: !state.online || net === "unacked" ? "#e0a03a" : net === "ok" ? "#3ee07a" : "#ff4d3d" }]} />
         <T style={st.footText}>
           {!state.online
             ? `Bez zasięgu · ${state.queue.length} zdarzeń czeka`
             : net === "ok"
               ? "Zsynchronizowano"
-              : `Brak połączenia z ${API_BASE.replace(/^https?:\/\//, "")}`}
+              : net === "unacked"
+                ? "Plan zapisany, serwer jeszcze nie potwierdził"
+                : `Brak połączenia z ${API_BASE.replace(/^https?:\/\//, "")}`}
         </T>
       </View>
 
