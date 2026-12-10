@@ -257,8 +257,19 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
 
   return (
     <View style={[st.room, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      {/* Pasek prowadzącego (prawy górny róg, poza kłódką): zdjęcie blokady i zegar demo. */}
+      {/* Pasek prowadzącego (poza kłódką): z lewej powrót do wyboru zamka, z prawej zdjęcie blokady i zegar demo. */}
       <View style={[st.hostBar, { width: deviceW }]}>
+        <Pressable
+          onPress={onChangeLock}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Zmień zamek. Teraz: ${cfg ? `${cfg.facilityName}, ${cfg.lockName}` : lockId}`}
+          style={({ pressed }) => [st.hostBtn, pressed && { opacity: 0.7 }]}
+        >
+          <Icon name="chevron-back" size={18} tint="#c9cdd2" />
+          <T style={st.hostBtnText}>Zmień zamek</T>
+        </Pressable>
+        <View style={{ flex: 1 }} />
         <Pressable
           onPress={() => {
             setEntry("");
