@@ -23,6 +23,8 @@ export interface SyncResponse {
   schoolBlocks: TimeBlock[];
   series: SeriesCode[];
   revoked: string[];
+  /** ISO: kiedy serwer odczytał te dane z bazy. Zamek odsyła go w POST /api/locks/:id/sync/ack po zapisaniu. */
+  issuedAt: string;
 }
 
 /** Ciało POST /api/locks/:id/sync. `battery: null` = kłódka jeszcze nie zna stanu baterii. */
@@ -31,7 +33,7 @@ export interface SyncRequest {
   battery: number | null;
 }
 
-export type LockConfig = Omit<SyncResponse, "battery">;
+export type LockConfig = Omit<SyncResponse, "battery" | "issuedAt">;
 
 export interface LockState {
   lockId: string;
@@ -45,6 +47,8 @@ export interface LockState {
   history: LockEvent[]; // ostatnie zdarzenia do podglądu na ekranie (również wysłane)
   lastSyncAt: number | null; // ms, czas rzeczywisty
   seq: number; // licznik do id zdarzeń
+  /** issuedAt z ostatniego zapisanego sync, którego serwer jeszcze nie potwierdził (POST …/sync/ack). */
+  ackPending: string | null;
 }
 
 export const MAX_FAILS = 5;
@@ -65,6 +69,7 @@ export function initialLockState(lockId: string): LockState {
     history: [],
     lastSyncAt: null,
     seq: 0,
+    ackPending: null,
   };
 }
 
@@ -145,17 +150,26 @@ export function setBattery(state: LockState, battery: number, now: Date): LockSt
   return addEvent({ ...base, battery: value }, "BATERIA", `Bateria ${value}%`, now);
 }
 
-/** Wynik udanej synchronizacji: nowa konfiguracja, wysłane zdarzenia znikają z kolejki. */
+/**
+ * Wynik udanej synchronizacji: nowa konfiguracja, wysłane zdarzenia znikają z kolejki.
+ * Po zapisaniu tego stanu zamek wysyła `ackPending` do POST /api/locks/:id/sync/ack.
+ */
 export function applySync(state: LockState, res: SyncResponse, sentIds: string[], realNowMs = Date.now()): LockState {
   const sent = new Set(sentIds);
-  const { battery, ...config } = res;
+  const { battery, issuedAt, ...config } = res;
   return {
     ...state,
     config,
     battery: state.battery ?? battery,
     queue: state.queue.filter((e) => !sent.has(e.id)),
     lastSyncAt: realNowMs,
+    ackPending: issuedAt ?? null,
   };
+}
+
+/** Serwer potwierdził zapis danych z `issuedAt`. Nowszy, jeszcze niepotwierdzony sync zostaje w `ackPending`. */
+export function confirmAck(state: LockState, issuedAt: string): LockState {
+  return state.ackPending === issuedAt ? { ...state, ackPending: null } : state;
 }
 
 /** Walidacja ciała żądania sync po stronie serwera. Zwraca null, gdy dane są niepoprawne. */

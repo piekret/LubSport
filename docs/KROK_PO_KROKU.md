@@ -62,7 +62,9 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}`; odwołanym z `accountId` mail „Szkoła zajęła termin, rezerwacja odwołana” (błąd maila nie cofa blokady) | A |
 | `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
 | `POST /api/series` | seria z PIN-em trenera | A + C |
-| `POST /api/locks/:id/sync` `{events, battery}` | `{facilityId, secret, schoolBlocks, series, revoked}` | C |
+| `POST /api/locks/:id/sync` `{events, battery}` (zdarzenie: `{id, type, detail, at}`) | `{facilityId, facilityName, lockName, secret, battery, schoolBlocks, series, revoked, issuedAt}`; ustawia `lastSeenAt` (kontakt), **nie** `lastSyncAt`; zdarzenie z `id`, które zamek już przysłał, jest pomijane (ponowienie nie dubluje logu ani alertu) | C + A |
+| `POST /api/locks/:id/sync/ack` `{issuedAt}` | `{id, lastSyncAt}`; zamek wysyła po zapisaniu danych z sync. `lastSyncAt = issuedAt`, tylko w przód (stare i powtórzone ack nie cofają czasu); 404 nieznany zamek, 400 zła data | A |
+| `GET /api/facilities/:id/locks` | `{planChangedAt, locks: [{id, name, lastSyncAt}]}`; konto DYREKTOR; bez sekretu | A |
 | `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
 | `GET /api/operator/alerts` | nierozwiązane alerty | D |
 | `POST /api/operator/service-code` `{facilityId}` | `{pin, validUntil}` | D |
@@ -187,7 +189,8 @@ Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze 
 ## Faza 4: kłódka połączona z systemem (godz. 10–15)
 
 ### C
-- [ ] `POST /api/locks/:id/sync`: przyjmuje `{events, battery}`, woła `processEvents` od D, zapisuje `battery` i `lastSyncAt`, zwraca `{facilityId, secret, schoolBlocks, series, revoked}` (`revoked` = PIN-y rezerwacji `ANULOWANA`).
+- [ ] `POST /api/locks/:id/sync`: przyjmuje `{events, battery}`, woła `processEvents` od D (pomija zdarzenia o znanym `id`), zapisuje `battery` i `lastSeenAt`, zwraca `{facilityId, secret, schoolBlocks, series, revoked, issuedAt}` (`revoked` = PIN-y rezerwacji `ANULOWANA`, `issuedAt` = czas odczytu planu z bazy).
+- [ ] `POST /api/locks/:id/sync/ack` `{issuedAt}`: zamek potwierdza zapis; dopiero to ustawia `lastSyncAt` (= `issuedAt`, tylko w przód). Panel dyrektora pokazuje ten czas przy każdym zamku.
 - [ ] W symulatorze: gdy **online**, sync co 3 s; gdy **offline**, zdarzenia czekają w kolejce.
 - [ ] Przełącznik **„Zasięg: ON/OFF”** (duży, widoczny na scenie).
 - [ ] **Zegar demo:** pole `datetime-local` + przycisk „Teraz”. Kłódka liczy czas jako `Date.now() + offset`.
@@ -314,15 +317,17 @@ interface LockState {
   schoolBlocks: TimeBlock[]; // z ostatniego sync
   series: SeriesCode[];      // z ostatniego sync
   revoked: string[];         // z ostatniego sync
-  queue: { type: string; detail: string; at: string }[]; // zdarzenia czekające na wysłanie
+  queue: { id: string; type: string; detail: string; at: string }[]; // zdarzenia czekające na wysłanie
+  ackPending: string | null; // issuedAt z zapisanego sync, którego serwer jeszcze nie potwierdził
 }
 ```
 **Pętla kłódki:**
 1. Wciśnięto „OK” → jeśli `lockedUntil > teraz`: odmowa „Zablokowano”.
 2. `verifyPin(...)` → przy sukcesie: zielono, `failCount = 0`, zdarzenie `OTWARCIE`; przy porażce: czerwono z powodem, `failCount++`, zdarzenie `ODMOWA`.
 3. Przy `failCount === 5`: `lockedUntil = teraz + 5 min`, zdarzenie `BLOKADA`.
-4. Co 3 s, jeśli `online`: `POST /api/locks/:id/sync` z `queue` i `battery`, aktualizacja planu/serii/`revoked`, wyczyszczenie `queue`.
-5. Na ekranie zawsze: nazwa zamku, zegar (z offsetem), bateria, ikona zasięgu, liczba zdarzeń w kolejce („3 zdarzenia czekają na zasięg”). Ten licznik świetnie pokazuje tryb offline na scenie.
+4. Co 3 s, jeśli `online` (i od razu po włączeniu zasięgu): `POST /api/locks/:id/sync` z `queue` i `battery`. Po udanej odpowiedzi: zapis planu/serii/`revoked` do `localStorage`, usunięcie z `queue` tylko wysłanych zdarzeń, `ackPending = issuedAt`. Przy błędzie dane i kolejka zostają bez zmian, ponowienie za 3 s.
+5. Po zapisie: `POST /api/locks/:id/sync/ack {issuedAt}`; po sukcesie `ackPending = null`, po błędzie ponowienie przy następnym sync. Przełącznik demo „Zerwij następną synchronizację” odrzuca jedną odpowiedź (bez zapisu i ack): następna próba wysyła tę samą kolejkę, a serwer pomija znane zdarzenia.
+6. Na ekranie zawsze: nazwa zamku, zegar (z offsetem), bateria, ikona zasięgu, liczba zdarzeń w kolejce („3 zdarzenia czekają na zasięg”). Ten licznik świetnie pokazuje tryb offline na scenie.
 
 ---
 

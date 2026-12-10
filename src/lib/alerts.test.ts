@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -19,10 +19,14 @@ const at = "2026-12-15T18:05:00.000Z";
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "lubsport-alerts-"));
   testDb = new PrismaClient({ datasourceUrl: `file:${join(directory, "test.db")}` });
-  const migration = new URL("../../prisma/migrations/20261210103215_init/migration.sql", import.meta.url);
-  const sql = await readFile(migration, "utf8");
-  for (const statement of sql.split(";").slice(0, -1)) {
-    await testDb.$executeRawUnsafe(statement);
+  // Wszystkie migracje po kolei, żeby testowa baza miała Event.clientId i jego unikalny indeks.
+  const migrations = new URL("../../prisma/migrations/", import.meta.url);
+  const dirs = (await readdir(migrations, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  for (const dir of dirs) {
+    const sql = (await readFile(new URL(`${dir}/migration.sql`, migrations), "utf8")).replace(/--.*$/gm, "");
+    for (const statement of sql.split(";").filter((x) => x.trim())) {
+      await testDb.$executeRawUnsafe(statement);
+    }
   }
 });
 
@@ -81,5 +85,46 @@ describe("processEvents", () => {
     await testDb.alert.updateMany({ where: { ...openBatteryAlerts, lockId }, data: { resolved: true } });
     await processEvents(lockId, [], 15);
     expect(await testDb.alert.count({ where: { ...openBatteryAlerts, lockId } })).toBe(1);
+  });
+
+  describe("ponowiony sync (to samo id zdarzenia)", () => {
+    const blokada: LockEvent = { id: `${lockId}-1-0`, type: "BLOKADA", detail: "5 błędnych prób", at };
+    const otwarcie: LockEvent = { id: `${lockId}-2-1`, type: "OTWARCIE", detail: "Rezerwacja 19:00–20:00", at };
+
+    it("dwa razy to samo zdarzenie: jeden wpis w logu i jeden alert", async () => {
+      expect(await processEvents(lockId, [blokada], 50)).toEqual({ stored: 1, duplicates: 0 });
+      expect(await processEvents(lockId, [blokada], 50)).toEqual({ stored: 0, duplicates: 1 });
+      expect(await testDb.event.findMany()).toMatchObject([{ lockId, clientId: blokada.id, type: "BLOKADA" }]);
+      expect(await testDb.alert.count({ where: { kind: "ZGADYWANIE_KODU" } })).toBe(1);
+    });
+
+    it("ponowienie z nowym zdarzeniem w kolejce zapisuje tylko nowe", async () => {
+      await processEvents(lockId, [blokada], 50);
+      expect(await processEvents(lockId, [blokada, otwarcie], 50)).toEqual({ stored: 1, duplicates: 1 });
+      expect((await testDb.event.findMany({ orderBy: { id: "asc" } })).map((e) => e.clientId)).toEqual([blokada.id, otwarcie.id]);
+    });
+
+    it("powtórzenie w jednej paczce zapisuje się raz", async () => {
+      await processEvents(lockId, [otwarcie, otwarcie], 50);
+      expect(await testDb.event.count()).toBe(1);
+    });
+
+    it("dwa równoległe sync z tą samą kolejką: każde zdarzenie raz, jeden alert", async () => {
+      await Promise.all([processEvents(lockId, [blokada, otwarcie], 50), processEvents(lockId, [blokada, otwarcie], 50)]);
+      expect(await testDb.event.count()).toBe(2);
+      expect(await testDb.alert.count({ where: { kind: "ZGADYWANIE_KODU" } })).toBe(1);
+    });
+
+    it("to samo id z innego zamka to inne zdarzenie", async () => {
+      await processEvents(lockId, [otwarcie], 50);
+      await processEvents("orlik-husarska-zaplecze", [otwarcie], 50);
+      expect(await testDb.event.count()).toBe(2);
+    });
+
+    it("zdarzenia bez id (starszy klient) zapisują się jak dawniej", async () => {
+      const bezId = { type: "ODMOWA", detail: "Kod nieważny", at } as LockEvent;
+      await processEvents(lockId, [bezId, bezId], 50);
+      expect(await testDb.event.count()).toBe(2);
+    });
   });
 });

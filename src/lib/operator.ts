@@ -33,7 +33,8 @@ export interface OperatorLock {
   id: string;
   name: string;
   battery: number;
-  lastSyncAt: string | null; // ISO
+  lastSyncAt: string | null; // ISO, ostatnia potwierdzona synchronizacja (zamek zapisał plan)
+  lastSeenAt: string | null; // ISO, ostatni kontakt z serwerem (status online)
 }
 
 /** GET /api/operator/alerts: tylko nierozwiązane. */
@@ -54,11 +55,15 @@ export interface IssuedCode {
   to?: string;
 }
 
-/** Zamek uznajemy za online, jeśli synchronizował się w ostatnich 10 s (kłódka robi to co 3 s). */
+/**
+ * Zamek uznajemy za online, jeśli łączył się z serwerem w ostatnich 10 s (kłódka robi to co 3 s).
+ * Liczy się kontakt (`lastSeenAt`), nie potwierdzona synchronizacja: zamek, który nie potwierdził
+ * zapisu (np. pinpad bez ack), nadal jest w zasięgu.
+ */
 export const ONLINE_WINDOW_MS = 10_000;
 
-export function isOnline(lock: Pick<OperatorLock, "lastSyncAt">, nowMs = Date.now()): boolean {
-  return lock.lastSyncAt !== null && nowMs - Date.parse(lock.lastSyncAt) < ONLINE_WINDOW_MS;
+export function isOnline(lock: Pick<OperatorLock, "lastSeenAt">, nowMs = Date.now()): boolean {
+  return lock.lastSeenAt !== null && nowMs - Date.parse(lock.lastSeenAt) < ONLINE_WINDOW_MS;
 }
 
 /** „HH:MM” niezależnie od tego, czy API zwróciło „HH:MM”, czy pełną datę ISO. */

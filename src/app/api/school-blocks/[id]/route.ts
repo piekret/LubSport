@@ -22,6 +22,9 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/school-bl
   if (block.date == null) return error("Stałego planu lekcji nie można usunąć z panelu", 409);
   if (block.date < toDate(new Date())) return error("To wydarzenie już się odbyło", 409);
 
-  await db.schoolBlock.delete({ where: { id } });
+  await db.$transaction([
+    db.schoolBlock.delete({ where: { id } }),
+    db.facility.update({ where: { id: block.facilityId }, data: { planChangedAt: new Date() } }),
+  ]);
   return Response.json({ id });
 }

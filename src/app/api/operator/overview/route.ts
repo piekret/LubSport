@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       lng: true,
       locks: {
         orderBy: { id: "asc" },
-        select: { id: true, name: true, battery: true, lastSyncAt: true },
+        select: { id: true, name: true, battery: true, lastSyncAt: true, lastSeenAt: true },
       },
       reservations: {
         where: { status: RES.OPLACONA, date, from: { lte: time }, to: { gt: time } },

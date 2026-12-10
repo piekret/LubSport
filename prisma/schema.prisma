@@ -13,19 +13,20 @@ datasource db {
 
 /// Obiekt: basen, orlik, sala
 model Facility {
-  id           String        @id // np. "orlik-husarska"
-  name         String
-  type         String // "orlik" | "sala" | "basen"
-  school       String
-  secret       String // sekret do HMAC (w produkcji wgrywany przy montażu)
-  pricePerHour Int // w złotych
-  district     String? // dzielnica Lublina, do mapy w aplikacji mobilnej
-  lat          Float?
-  lng          Float?
-  locks        Lock[]
-  blocks       SchoolBlock[]
-  reservations Reservation[]
-  series       Series[]
+  id            String        @id // np. "orlik-husarska"
+  name          String
+  type          String // "orlik" | "sala" | "basen"
+  school        String
+  secret        String // sekret do HMAC (w produkcji wgrywany przy montażu)
+  pricePerHour  Int // w złotych
+  district      String? // dzielnica Lublina, do mapy w aplikacji mobilnej
+  lat           Float?
+  lng           Float?
+  planChangedAt DateTime? // ostatnia zmiana blokad szkoły: zamek z lastSyncAt sprzed tej chwili ma stary plan
+  locks         Lock[]
+  blocks        SchoolBlock[]
+  reservations  Reservation[]
+  series        Series[]
 }
 
 /// Zamek na ścieżce dostępu
@@ -35,7 +36,8 @@ model Lock {
   facilityId String
   facility   Facility  @relation(fields: [facilityId], references: [id])
   battery    Int       @default(100)
-  lastSyncAt DateTime?
+  lastSyncAt DateTime? // ostatnia POTWIERDZONA synchronizacja (POST …/sync/ack): czas planu, który zamek zapisał
+  lastSeenAt DateTime? // ostatni kontakt z serwerem (POST …/sync), nawet bez potwierdzenia
 }
 
 /// Czas szkoły: lekcje, remonty, dni otwarte
@@ -90,11 +92,14 @@ model Series {
 
 /// Log: otwarcia, błędne próby, bateria
 model Event {
-  id     Int      @id @default(autoincrement())
-  lockId String
-  type   String // OTWARCIE | ODMOWA | BLOKADA | BATERIA
-  detail String
-  at     DateTime
+  id       Int      @id @default(autoincrement())
+  lockId   String
+  type     String // OTWARCIE | ODMOWA | BLOKADA | BATERIA
+  detail   String
+  at       DateTime
+  clientId String? // LockEvent.id z zamka: ponowiony sync nie zapisze zdarzenia drugi raz
+
+  @@unique([lockId, clientId])
 }
 
 model Alert {

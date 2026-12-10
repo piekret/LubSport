@@ -1,6 +1,8 @@
 // POST /api/locks/:id/sync — synchronizacja kłódki z serwerem. Właściciel: C.
 // Kłódka wysyła zdarzenia z kolejki i poziom baterii, dostaje sekret obiektu,
-// plan szkoły, kody cykliczne i listę unieważnionych PIN-ów.
+// plan szkoły, kody cykliczne i listę unieważnionych PIN-ów, oraz `issuedAt`: czas odczytu planu z bazy.
+// Ten endpoint ustawia tylko `lastSeenAt` (kontakt z serwerem). `lastSyncAt` ustawia dopiero
+// POST /api/locks/:id/sync/ack, gdy zamek zapisze te dane u siebie.
 // To JEDYNE miejsce, które zwraca Facility.secret (AGENTS.md, zasada 9).
 import { processEvents } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -25,10 +27,13 @@ export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/
   const battery = req.battery ?? lock.battery;
 
   // Zapis zdarzeń + alerty ZGADYWANIE_KODU (blokada) i NISKA_BATERIA (< 20%). Logika: D.
+  // Zdarzenia, które zamek już przysłał (ponowienie po zerwanym połączeniu), są pomijane po LockEvent.id.
   await processEvents(lock.id, req.events, battery);
 
-  await db.lock.update({ where: { id: lock.id }, data: { battery, lastSyncAt: new Date() } });
+  await db.lock.update({ where: { id: lock.id }, data: { battery, lastSeenAt: new Date() } });
 
+  // Czas odczytu planu: zamek odeśle go w ack. Blokada dopisana później nie wygląda więc na zsynchronizowaną.
+  const issuedAt = new Date();
   const [blocks, series, cancelled] = await Promise.all([
     db.schoolBlock.findMany({ where: { facilityId: lock.facilityId } }),
     db.series.findMany({ where: { facilityId: lock.facilityId } }),
@@ -54,6 +59,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/
       validTo: s.validTo,
     })),
     revoked: cancelled.map((r) => r.pin!),
+    issuedAt: issuedAt.toISOString(),
   };
   return Response.json(res);
 }
