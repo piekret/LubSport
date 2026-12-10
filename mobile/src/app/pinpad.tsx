@@ -52,6 +52,8 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
   const [input, setInput] = useState("");
   // Ref zamiast wartości z renderu: szybkie tapnięcia nie gubią cyfr.
   const inputRef = useRef("");
+  // Okno ostatniego „kodu na inny termin”: menu serwisowe umie przestawić na nie zegar demo.
+  const [lastWindow, setLastWindow] = useState<PinWindow | null>(null);
   const setEntry = (v: string) => {
     inputRef.current = v;
     setInput(v);
@@ -173,7 +175,9 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
       const cfg = s.config;
       setTimeout(() => {
         const w = findPinWindow({ secret: cfg.secret, facilityId: cfg.facilityId, pin, around: now });
-        if (w) show({ kind: "err", message: "Kod na inny termin", detail: `${dayLabel(w.date, now)}, ${w.from}–${w.to}` });
+        if (!w) return;
+        setLastWindow(w);
+        show({ kind: "err", message: "Kod na inny termin", detail: `${dayLabel(w.date, now)}, ${w.from}–${w.to}` });
       }, 30);
     }
   };
@@ -355,10 +359,13 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
         onChangeLock={onChangeLock}
         update={update}
         onSync={sync}
+        lastWindow={lastWindow}
       />
     </View>
   );
 }
+
+type PinWindow = { date: string; from: string; to: string };
 
 // ——— menu serwisowe (dla prowadzącego demo) ———————————————————————————
 
@@ -370,6 +377,7 @@ function ServiceMenu({
   onChangeLock,
   update,
   onSync,
+  lastWindow,
 }: {
   visible: boolean;
   state: LockState;
@@ -378,6 +386,7 @@ function ServiceMenu({
   onChangeLock: () => void;
   update: (fn: (s: LockState) => LockState) => void;
   onSync: () => void;
+  lastWindow: PinWindow | null;
 }) {
   const shift = (ms: number) => update((s) => ({ ...s, clockOffsetMs: s.clockOffsetMs + ms }));
   // Ustaw zegar demo na najbliższy dzień tygodnia `wd` (1=pn … 7=nd) o godzinie hh:mm.
@@ -388,6 +397,13 @@ function ServiceMenu({
     target.setDate(real.getDate() + ((wd - cur + 7) % 7));
     target.setHours(hh, mm, 0, 0);
     update((s) => ({ ...s, clockOffsetMs: target.getTime() - real.getTime() }));
+  };
+  // Ustaw zegar na 5 min po początku okna kodu, żeby ten sam PIN otworzył kłódkę.
+  const jumpTo = (w: PinWindow) => {
+    const [y, mo, d] = w.date.split("-").map(Number);
+    const [hh, mm] = w.from.split(":").map(Number);
+    const target = new Date(y, mo - 1, d, hh, mm + 5);
+    update((s) => ({ ...s, clockOffsetMs: target.getTime() - Date.now() }));
   };
   const battery = state.battery ?? 100;
 
@@ -414,6 +430,13 @@ function ServiceMenu({
             <Button title="+1 h" kind="secondary" onPress={() => shift(3_600_000)} />
             <Button title="+1 dzień" kind="secondary" onPress={() => shift(86_400_000)} />
           </View>
+          {lastWindow && (
+            <Button
+              title={`Na termin ostatniego kodu: ${dayLabel(lastWindow.date, new Date())}, ${lastWindow.from}`}
+              icon="ticket-outline"
+              onPress={() => jumpTo(lastWindow)}
+            />
+          )}
           <View style={st.wrap}>
             <Button title="Środa 10:00 (lekcje)" kind="secondary" icon="school-outline" onPress={() => setTo(3, 10, 0)} />
             <Button title="Wtorek 18:30 (klub)" kind="secondary" icon="people-outline" onPress={() => setTo(2, 18, 30)} />
