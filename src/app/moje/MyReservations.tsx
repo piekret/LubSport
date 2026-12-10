@@ -51,9 +51,14 @@ export default function MyReservations() {
       <Shell>
         <section className="panel p-5">
           <p className="text-sm text-ink-soft">Zaloguj się, żeby zobaczyć swoje rezerwacje.</p>
-          <Link href="/" className="btn btn-primary mt-4">
-            Zaloguj się
-          </Link>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href={`/konto/logowanie?next=${encodeURIComponent("/moje")}`} className="btn btn-primary">
+              Zaloguj się
+            </Link>
+            <Link href="/konto/rejestracja" className="btn btn-secondary">
+              Załóż konto
+            </Link>
+          </div>
         </section>
       </Shell>
     );

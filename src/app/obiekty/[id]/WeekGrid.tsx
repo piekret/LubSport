@@ -424,7 +424,10 @@ export default function WeekGrid({ id }: { id: string }) {
                 <Icon name="alert" />
                 <span>{komunikat.tekst}</span>
                 {komunikat.zalogujSie && (
-                  <Link href="/#logowanie" className="btn btn-secondary ml-auto">
+                  <Link
+                    href={`/konto/logowanie?next=${encodeURIComponent(`/obiekty/${id}`)}`}
+                    className="btn btn-secondary ml-auto"
+                  >
                     Zaloguj się
                   </Link>
                 )}
