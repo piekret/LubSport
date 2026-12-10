@@ -48,11 +48,13 @@ describe("cancelledBySchoolMail", () => {
     const m = cancelledBySchoolMail({
       facilityName: "Orlik przy Husarskiej",
       reason: "Mecz szkolny",
-      items: [{ date: "2026-12-15", from: "19:00", to: "20:00" }],
+      items: [{ date: "2026-12-15", from: "19:00", to: "20:00", refund: 80 }],
     });
     expect(m.subject).toBe("Szkoła zajęła termin, rezerwacja odwołana");
     expect(m.text).toContain("(Mecz szkolny)");
-    expect(m.text).toContain("wtorek, 15 grudnia, 19:00–20:00");
+    expect(m.text).toContain("wtorek, 15 grudnia, 19:00–20:00 (zwrot 80 zł)");
+    expect(m.text).toContain("Zwracamy całe 80 zł.");
+    expect(m.html).toContain("Zwracamy całe 80 zł.");
     expect(m.text).toContain("unieważniony");
     expect(m.html).toContain("Mecz szkolny");
   });
@@ -62,11 +64,13 @@ describe("cancelledBySchoolMail", () => {
       facilityName: "Orlik",
       reason: "Festyn <szkolny>",
       items: [
-        { date: "2026-12-19", from: "10:00", to: "11:00" },
-        { date: "2026-12-19", from: "12:00", to: "13:00" },
+        { date: "2026-12-19", from: "10:00", to: "11:00", refund: 80 },
+        { date: "2026-12-19", from: "12:00", to: "14:00", refund: 160 },
       ],
     });
     expect(m.subject).toBe("Szkoła zajęła terminy, rezerwacje odwołane");
+    expect(m.text).toContain("12:00–14:00 (zwrot 160 zł)");
+    expect(m.text).toContain("Zwracamy całe 240 zł.");
     expect(m.html).toContain("Festyn &lt;szkolny&gt;");
     expect(m.html.match(/<li>/g)).toHaveLength(2);
   });

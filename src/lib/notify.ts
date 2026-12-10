@@ -37,7 +37,7 @@ export async function notifyPaidOrder(orderId: string): Promise<void> {
 export async function notifyCancelledBySchool(p: {
   facilityName: string;
   reason: string;
-  recipients: { accountId: number; items: { date: string; from: string; to: string }[] }[];
+  recipients: { accountId: number; items: { date: string; from: string; to: string; refund: number }[] }[];
 }): Promise<void> {
   if (p.recipients.length === 0) return;
   try {

@@ -60,9 +60,13 @@ export function paidOrderMail(p: {
 export function cancelledBySchoolMail(p: {
   facilityName: string;
   reason: string;
-  items: DatedRange[];
+  /** `refund`: ile zł wraca za termin (szkoła zwraca całą cenę). */
+  items: (DatedRange & { refund: number })[];
 }): MailContent {
   const many = p.items.length > 1;
+  const total = p.items.reduce((sum, r) => sum + r.refund, 0);
+  const line = (r: DatedRange & { refund: number }) => `${when(r)} (zwrot ${r.refund} zł)`;
+  const money = `Zwracamy całe ${total} zł.`;
   const subject = many
     ? "Szkoła zajęła terminy, rezerwacje odwołane"
     : "Szkoła zajęła termin, rezerwacja odwołana";
@@ -72,16 +76,17 @@ export function cancelledBySchoolMail(p: {
     "",
     `Szkoła potrzebuje obiektu ${p.facilityName} (${p.reason}), więc ${many ? "odwołaliśmy Twoje rezerwacje" : "odwołaliśmy Twoją rezerwację"}:`,
     "",
-    ...p.items.map(when),
+    ...p.items.map(line),
     "",
-    "Kod wejścia jest unieważniony, a pieniądze wracają na Twoje konto. Możesz wybrać inny termin w aplikacji.",
+    `${money} Kod wejścia jest unieważniony. Możesz wybrać inny termin w aplikacji.`,
     "",
     FOOTER_TEXT,
   ].join("\n");
 
   const html = layout(`<p style="font-size:15px;margin:0 0 12px">Szkoła potrzebuje obiektu <strong>${escapeHtml(p.facilityName)}</strong> (${escapeHtml(p.reason)}), więc ${many ? "odwołaliśmy Twoje rezerwacje" : "odwołaliśmy Twoją rezerwację"}:</p>
-  <ul style="font-size:14px;margin:0 0 16px;padding-left:20px">${p.items.map((r) => `<li>${escapeHtml(when(r))}</li>`).join("")}</ul>
-  <p style="font-size:14px;margin:0 0 8px">Kod wejścia jest unieważniony, a pieniądze wracają na Twoje konto.</p>
+  <ul style="font-size:14px;margin:0 0 16px;padding-left:20px">${p.items.map((r) => `<li>${escapeHtml(line(r))}</li>`).join("")}</ul>
+  <p style="font-size:15px;font-weight:700;margin:0 0 8px">${money}</p>
+  <p style="font-size:14px;margin:0 0 8px">Kod wejścia jest unieważniony.</p>
   <p style="font-size:13px;color:#5b6168;margin:0">Możesz wybrać inny termin w aplikacji.</p>`);
 
   return { subject, text, html };

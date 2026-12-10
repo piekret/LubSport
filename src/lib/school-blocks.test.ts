@@ -10,6 +10,7 @@ const r = (id: number, from: string, to: string, status = "OPLACONA", accountId:
   to,
   status,
   accountId,
+  price: 80,
 });
 
 describe("reservationsHitByBlock", () => {
@@ -48,10 +49,20 @@ describe("reservationsHitByBlock", () => {
 
 describe("cancellationRecipients", () => {
   it("jeden mail na konto, terminy po kolei", () => {
-    const out = cancellationRecipients([r(1, "20:00", "21:00", "OPLACONA", 5), r(2, "18:00", "19:00", "OPLACONA", 5), r(3, "19:00", "20:00", "OPLACONA", 9)]);
+    const out = cancellationRecipients([
+      r(1, "20:00", "21:00", "OPLACONA", 5),
+      { ...r(2, "18:00", "20:00", "OPLACONA", 5), price: 160 },
+      r(3, "19:00", "20:00", "OPLACONA", 9),
+    ]);
     expect(out).toEqual([
-      { accountId: 5, items: [expect.objectContaining({ id: 2 }), expect.objectContaining({ id: 1 })] },
-      { accountId: 9, items: [expect.objectContaining({ id: 3 })] },
+      {
+        accountId: 5,
+        items: [
+          { date: "2026-12-15", from: "18:00", to: "20:00", refund: 160 },
+          { date: "2026-12-15", from: "20:00", to: "21:00", refund: 80 },
+        ],
+      },
+      { accountId: 9, items: [{ date: "2026-12-15", from: "19:00", to: "20:00", refund: 80 }] },
     ]);
   });
 
