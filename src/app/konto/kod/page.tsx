@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Kod z maila · LubSport" };
 
 export default function Kod() {
   return (
-    <KontoShell title="Sprawdź skrzynkę" lead="Wpisz 6-cyfrowy kod, który wysłaliśmy na Twój adres e-mail.">
+    <KontoShell title="Sprawdź skrzynkę" lead="Potwierdź adres e-mail 6-cyfrowym kodem z maila.">
       <Suspense fallback={<p className="text-sm text-muted">Wczytywanie…</p>}>
         <CodeForm />
       </Suspense>
