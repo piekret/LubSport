@@ -2,7 +2,9 @@
 
 Instrukcje dla agentów AI (Claude Code, Codex, Cursor…) i ludzi pracujących w tym repo.
 Projekt na hackathon **„Sport po dzwonku”** (MOSiR Lublin × Techni Schools): 24h kodowania, 4 osoby.
-Pełny plan wykonania, kontrakt API i podział pracy: **[docs/KROK_PO_KROKU.md](docs/KROK_PO_KROKU.md)**. Czytaj go przed większą zmianą.
+**Zacznij od [docs/SUMMARY.md](docs/SUMMARY.md)**: pełny kontekst projektu (wyzwanie, scenariusze S1–S9, wybrana koncepcja, architektura, dane demo, słowniczek).
+Pełny plan wykonania i kontrakt API: **[docs/KROK_PO_KROKU.md](docs/KROK_PO_KROKU.md)**. Czytaj go przed większą zmianą.
+Kto co robi (osoby A–D, zadania w kolejności, przekazania): **[docs/PODZIAL_ZADAN.md](docs/PODZIAL_ZADAN.md)**.
 
 ## O co chodzi (TL;DR)
 
