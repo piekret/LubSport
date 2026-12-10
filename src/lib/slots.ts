@@ -105,6 +105,26 @@ export function buildWeek(
   return slots;
 }
 
+/** Krok i maks. długość okna kodu: muszą się zgadzać z verifyPin w codes.ts (15 min, 4h). */
+export const RANGE_STEP = 15;
+export const MAX_RANGE_MIN = 4 * 60;
+
+/**
+ * Walidacja przedziału rezerwacji. Zwraca komunikat błędu albo null.
+ * Godziny muszą być wielokrotnością 15 min, a długość ≤ 4h, bo inaczej kłódka nie rozpozna PIN-u.
+ */
+export function validateRange(r: { date?: unknown; from?: unknown; to?: unknown }): string | null {
+  if (!isValidDate(r.date)) return "Nieprawidłowa data, oczekiwano YYYY-MM-DD";
+  if (!isValidTime(r.from) || !isValidTime(r.to)) return "Nieprawidłowa godzina, oczekiwano HH:MM";
+  const from = toMin(r.from),
+    to = toMin(r.to);
+  if (from >= to) return "Godzina końca musi być późniejsza niż początku";
+  if (from % RANGE_STEP || to % RANGE_STEP) return "Godziny muszą być pełnymi kwadransami";
+  if (to - from > MAX_RANGE_MIN) return "Rezerwacja może trwać najwyżej 4 godziny";
+  if (from < toMin(DAY_START) || to > toMin(DAY_END)) return `Obiekt jest czynny ${DAY_START}–${DAY_END}`;
+  return null;
+}
+
 /** Walidacja formatu "YYYY-MM-DD" (prawdziwa data kalendarzowa). */
 export function isValidDate(s: unknown): s is string {
   return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && toDate(parseDate(s)) === s;
