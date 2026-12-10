@@ -1,10 +1,13 @@
 "use client";
 // Siatka tygodnia obiektu: kolumny = dni (pon–nd), wiersze = godziny 06:00–22:00. Właściciel: B.
 // Dane z GET /api/facilities/:id/week, nazwa i cena z GET /api/facilities.
+// Klik w wolny slot → POST /api/reservations → strona płatności /platnosc/:id (od A).
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { hasStarted } from "@/lib/slots";
 
 // Kształt odpowiedzi GET /api/facilities/:id/week (endpoint od A).
 type Slot = {
@@ -28,6 +31,9 @@ const STANY: Record<Slot["state"], { tekst: string; ikona: IconName; klasy: stri
   zajety: { tekst: "Zajęty", ikona: "close", klasy: "bg-danger-bg text-danger" },
   szkola: { tekst: "Szkoła", ikona: "school", klasy: "bg-subtle text-muted" },
 };
+
+// Wolny slot, którego godzina już minęła: API zwraca go jako "wolny", ale nie da się go zarezerwować.
+const MINAL = { tekst: "Minął", ikona: "clock" as IconName, klasy: "bg-subtle text-muted" };
 
 const DNI = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Nd"];
 
@@ -70,11 +76,16 @@ function krotkaData(s: string): string {
 }
 
 export default function WeekGrid({ id }: { id: string }) {
+  const router = useRouter();
   const [start, setStart] = useState(poniedzialekTegoTygodnia);
   const [obiekt, setObiekt] = useState<Obiekt | null>(null);
   // Zapamiętujemy, dla którego tygodnia przyszły sloty. Dzięki temu wiemy, kiedy trwa wczytywanie.
-  const [tydzien, setTydzien] = useState<{ start: string; sloty: Slot[] } | null>(null);
+  const [tydzien, setTydzien] = useState<{ start: string; sloty: Slot[]; teraz: Date } | null>(null);
   const [blad, setBlad] = useState<string | null>(null);
+  // Zwiększenie licznika pobiera tydzień od nowa (np. po 409, żeby zajęty slot zrobił się czerwony).
+  const [odswiezenie, setOdswiezenie] = useState(0);
+  const [rezerwowany, setRezerwowany] = useState<string | null>(null); // klucz slotu w trakcie POST
+  const [komunikat, setKomunikat] = useState<{ tekst: string; zalogujSie?: boolean } | null>(null);
 
   // Nazwa i cena obiektu: z listy obiektów (endpoint tygodnia ich nie zwraca).
   useEffect(() => {
@@ -97,7 +108,8 @@ export default function WeekGrid({ id }: { id: string }) {
         return res.json();
       })
       .then((sloty: Slot[]) => {
-        if (aktualne) setTydzien({ start, sloty });
+        // Chwilę pobrania zapisujemy razem ze slotami: według niej oznaczamy sloty, które już minęły.
+        if (aktualne) setTydzien({ start, sloty, teraz: new Date() });
       })
       .catch(() => {
         if (aktualne) setBlad("Nie udało się wczytać terminów. Odśwież stronę za chwilę.");
@@ -105,7 +117,40 @@ export default function WeekGrid({ id }: { id: string }) {
     return () => {
       aktualne = false;
     };
-  }, [id, start]);
+  }, [id, start, odswiezenie]);
+
+  // Rezerwacja jednego wolnego slotu (1 godzina). Serwer i tak sprawdza kolizje ponownie.
+  async function zarezerwuj(slot: Slot) {
+    const userName = localStorage.getItem("imie");
+    if (!userName) {
+      setKomunikat({ tekst: "Najpierw wybierz, kim jesteś, na stronie startowej.", zalogujSie: true });
+      return;
+    }
+    setKomunikat(null);
+    setRezerwowany(slot.date + " " + slot.from);
+    try {
+      const res = await fetch("/api/reservations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ facilityId: id, date: slot.date, from: slot.from, to: slot.to, userName }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 201) {
+        router.push("/platnosc/" + body.id);
+        return; // przycisk zostaje zablokowany aż do przejścia na stronę płatności
+      }
+      if (res.status === 409) {
+        // Serwer podaje powód (rezerwacja, szkoła albo klub); domyślnie komunikat z planu.
+        setKomunikat({ tekst: body.error ?? "Ktoś właśnie zajął ten termin" });
+        setOdswiezenie((n) => n + 1);
+      } else {
+        setKomunikat({ tekst: body.error ?? "Nie udało się zarezerwować. Spróbuj jeszcze raz." });
+      }
+    } catch {
+      setKomunikat({ tekst: "Brak połączenia z serwerem. Spróbuj jeszcze raz." });
+    }
+    setRezerwowany(null);
+  }
 
   const wczytywanie = tydzien?.start !== start;
   const dni = [0, 1, 2, 3, 4, 5, 6].map((n) => dodajDni(start, n));
@@ -150,13 +195,27 @@ export default function WeekGrid({ id }: { id: string }) {
 
       {/* Legenda */}
       <div className="mt-3 flex flex-wrap gap-2 text-sm">
-        {(Object.keys(STANY) as Slot["state"][]).map((s) => (
-          <span key={s} className={"badge " + STANY[s].klasy}>
-            <Icon name={STANY[s].ikona} size={14} aria-hidden="true" />
-            {STANY[s].tekst}
+        {[STANY.wolny, STANY.zajety, STANY.szkola, MINAL].map((s) => (
+          <span key={s.tekst} className={"badge " + s.klasy}>
+            <Icon name={s.ikona} size={14} aria-hidden="true" />
+            {s.tekst}
           </span>
         ))}
       </div>
+
+      <p className="mt-3 text-sm text-ink-soft">Kliknij zielone pole, żeby zarezerwować godzinę.</p>
+
+      {komunikat && (
+        <div role="alert" className="panel anim-rise mt-3 flex flex-wrap items-center gap-2 border-danger p-3 text-danger">
+          <Icon name="alert" aria-hidden="true" />
+          <span>{komunikat.tekst}</span>
+          {komunikat.zalogujSie && (
+            <Link href="/" className="btn btn-secondary ml-auto">
+              Wybierz rolę
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* Siatka: kolumny = dni, wiersze = godziny. Na telefonie przewija się w bok. */}
       <div className="panel mt-3 overflow-x-auto">
@@ -176,20 +235,53 @@ export default function WeekGrid({ id }: { id: string }) {
             {GODZINY.map((g) => (
               <tr key={g} className="border-t border-line">
                 <th className="p-2 text-left font-normal text-muted">{g}</th>
-                {dni.map((d) => {
+                {dni.map((d, i) => {
                   const slot = poKluczu.get(d + " " + g);
                   if (!slot) return <td key={d} className="p-1" />;
-                  const wyglad = STANY[slot.state];
+                  const minal = slot.state === "wolny" && tydzien !== null && hasStarted(slot, tydzien.teraz);
+                  const wyglad = minal ? MINAL : STANY[slot.state];
+                  const zawartosc = (
+                    <>
+                      <Icon name={wyglad.ikona} size={14} aria-hidden="true" />
+                      <span className="hidden sm:inline">{wyglad.tekst}</span>
+                      <span className="sr-only sm:hidden">{wyglad.tekst}</span>
+                    </>
+                  );
+                  const klasy = "flex w-full items-center justify-center gap-1 rounded py-1.5 " + wyglad.klasy;
+
+                  // Tylko wolny, przyszły slot jest przyciskiem. Pozostałe to zwykłe komórki.
+                  if (slot.state !== "wolny" || minal) {
+                    return (
+                      <td key={d} className="p-1">
+                        <div className={klasy} title={wyglad.tekst + ", " + slot.from + "–" + slot.to}>
+                          {zawartosc}
+                        </div>
+                      </td>
+                    );
+                  }
+                  const klucz = slot.date + " " + slot.from;
                   return (
                     <td key={d} className="p-1">
-                      <div
-                        className={"flex items-center justify-center gap-1 rounded py-1.5 " + wyglad.klasy}
-                        title={wyglad.tekst + ", " + slot.from + "–" + slot.to}
+                      <button
+                        type="button"
+                        className={
+                          klasy +
+                          " cursor-pointer hover:ring-2 hover:ring-ok disabled:cursor-wait disabled:opacity-60"
+                        }
+                        disabled={rezerwowany !== null}
+                        onClick={() => zarezerwuj(slot)}
+                        title={"Zarezerwuj " + slot.from + "–" + slot.to}
+                        aria-label={
+                          "Zarezerwuj: " + DNI[i] + " " + krotkaData(d) + ", " + slot.from + "–" + slot.to +
+                          (obiekt ? ", " + obiekt.pricePerHour + " zł" : "")
+                        }
                       >
-                        <Icon name={wyglad.ikona} size={14} aria-hidden="true" />
-                        <span className="hidden sm:inline">{wyglad.tekst}</span>
-                        <span className="sr-only sm:hidden">{wyglad.tekst}</span>
-                      </div>
+                        {rezerwowany === klucz ? (
+                          <span className="text-xs sm:text-sm">Rezerwuję…</span>
+                        ) : (
+                          zawartosc
+                        )}
+                      </button>
                     </td>
                   );
                 })}
