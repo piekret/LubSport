@@ -3,7 +3,7 @@
 // Każdy błąd (baza, Resend, sieć) jest łapany i trafia do logu.
 import { db } from "./db";
 import { sendMail } from "./mail";
-import { cancelledBySchoolMail, paidOrderMail } from "./mail-content";
+import { cancelledByResidentMail, cancelledBySchoolMail, paidOrderMail } from "./mail-content";
 import { RES } from "./status";
 
 /** Po opłaceniu zamówienia: mail z PIN-ami, godzinami i zamkami. Tylko gdy rezerwacje mają konto. */
@@ -60,5 +60,27 @@ export async function notifyCancelledBySchool(p: {
     }
   } catch (e) {
     console.error("[mail] Nie wysłano maili o odwołaniu rezerwacji:", e);
+  }
+}
+
+/** Mieszkaniec odwołał rezerwację: potwierdzenie z kwotą zwrotu. */
+export async function notifyCancelledByResident(reservationId: number): Promise<void> {
+  try {
+    const r = await db.reservation.findUnique({
+      where: { id: reservationId },
+      include: { account: { select: { email: true } }, facility: { select: { name: true } } },
+    });
+    if (!r?.account || r.refund == null) return;
+    await sendMail({
+      to: r.account.email,
+      ...cancelledByResidentMail({
+        facilityName: r.facility.name,
+        item: { date: r.date, from: r.from, to: r.to },
+        price: r.price,
+        refund: r.refund,
+      }),
+    });
+  } catch (e) {
+    console.error(`[mail] Nie wysłano potwierdzenia odwołania rezerwacji ${reservationId}:`, e);
   }
 }

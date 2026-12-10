@@ -21,6 +21,13 @@ const STATUS_LABEL: Record<string, string> = {
   ANULOWANA: "Anulowana",
 };
 
+/** „Odwołana przez szkołę · zwrot 100 zł”, „Odwołana · zwrot 59 zł”, „Zakończona”… */
+function historyLabel(r: MyReservation): string {
+  if (r.status !== "ANULOWANA") return STATUS_LABEL[r.status] ?? r.status;
+  const who = r.cancelledBy === "MIESZKANIEC" ? "Odwołana" : "Odwołana przez szkołę";
+  return r.refund != null ? `${who} · zwrot ${r.refund} zł` : who;
+}
+
 export default function Reservations() {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
@@ -138,7 +145,7 @@ export default function Reservations() {
                 <View style={{ alignItems: "flex-end" }}>
                   <T style={{ fontFamily: font.semibold, fontSize: 15 }}>{r.price} zł</T>
                   <T v="caption">
-                    {r.refund != null ? `Odwołana · zwrot ${r.refund} zł` : (STATUS_LABEL[r.status] ?? r.status)}
+                    {historyLabel(r)}
                   </T>
                 </View>
               </View>

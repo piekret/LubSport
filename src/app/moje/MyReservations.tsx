@@ -159,7 +159,7 @@ export default function MyReservations() {
                   </span>
                 </span>
                 <span className={"badge " + (r.status === "ANULOWANA" ? "badge-danger" : "badge-neutral")}>
-                  {r.status === "ANULOWANA" ? "Odwołana" : "Zakończona"}
+                  {r.status === "ANULOWANA" ? "Odwołana" + (r.refund != null ? ` · zwrot ${r.refund} zł` : "") : "Zakończona"}
                 </span>
               </li>
             ))}

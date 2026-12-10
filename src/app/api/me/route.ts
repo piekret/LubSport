@@ -39,6 +39,7 @@ export async function GET(request: Request) {
       pin: hasTicket(r.status) ? r.pin : null,
       refund: r.refund,
       cancelledAt: r.cancelledAt?.toISOString() ?? null,
+      cancelledBy: r.cancelledBy,
     })),
   });
 }

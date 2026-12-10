@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { Pressable, TextInput, type TextInputInstance, View } from "react-native";
 import { AuthShell } from "@/components/AuthShell";
 import { Button, Field, Notice, T } from "@/components/ui";
-import { api, ApiError, type Account } from "@/lib/api";
+import { api, ApiError, setAuthToken, type Account } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { color, font } from "@/lib/theme";
 
@@ -20,6 +20,14 @@ export default function Login() {
     setBusy(true);
     try {
       const r = await api<{ token: string; account: Account }>("/api/auth/login", { body: { email, password } });
+      // Aplikacja jest dla mieszkańców. Personel (dyrektor, operator, trener) ma panele na stronie.
+      if (r.account.role && r.account.role !== "MIESZKANIEC") {
+        setAuthToken(r.token);
+        await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+        setAuthToken(null);
+        setError("To konto szkoły lub MOSiR. Zaloguj się na stronie LubSport w przeglądarce.");
+        return;
+      }
       await signIn(r.token, r.account);
       router.replace("/(tabs)");
     } catch (e) {

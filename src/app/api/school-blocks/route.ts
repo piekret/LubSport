@@ -5,7 +5,7 @@ import { notifyCancelledBySchool } from "@/lib/notify";
 import { expireOverdue } from "@/lib/reservations";
 import { cancellationRecipients, reservationsHitByBlock } from "@/lib/school-blocks";
 import { isValidDate, isValidTime } from "@/lib/slots";
-import { ACTIVE_STATUSES, RES } from "@/lib/status";
+import { ACTIVE_STATUSES, CANCELLED_BY, RES } from "@/lib/status";
 import { requireStaff } from "@/lib/session";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
@@ -63,10 +63,17 @@ export async function POST(request: Request) {
       orderBy: { from: "asc" },
     });
     const hit = reservationsHitByBlock(block, active);
-    if (hit.length > 0) {
-      await tx.reservation.updateMany({
-        where: { id: { in: hit.map((r) => r.id) } },
-        data: { status: RES.ANULOWANA },
+    // Odwołuje szkoła, więc opłacone wracają w całości; nieopłacone niczego nie kosztowały (refund zostaje pusty).
+    const cancelledAt = new Date();
+    for (const r of hit) {
+      await tx.reservation.update({
+        where: { id: r.id },
+        data: {
+          status: RES.ANULOWANA,
+          cancelledAt,
+          cancelledBy: CANCELLED_BY.SZKOLA,
+          refund: r.status === RES.OPLACONA ? r.price : null,
+        },
       });
     }
     return { block, cancelled: hit, facilityName: facility.name };
@@ -88,6 +95,7 @@ export async function POST(request: Request) {
         from: r.from,
         to: r.to,
         price: r.price,
+        refund: r.status === RES.OPLACONA ? r.price : null,
         previousStatus: r.status,
         status: RES.ANULOWANA,
       })),

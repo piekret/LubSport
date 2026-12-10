@@ -70,6 +70,19 @@ describe("groupMyReservations", () => {
     expect(g.past.map((r) => r.id)).toEqual([2]);
   });
 
+  it("odwołana przez mieszkańca trafia do historii, a przez szkołę do „Odwołane przez szkołę”", () => {
+    const g = groupMyReservations(
+      [
+        { ...row({ id: 1, status: "ANULOWANA", date: "2026-12-19" }), cancelledBy: "MIESZKANIEC" },
+        { ...row({ id: 2, status: "ANULOWANA", date: "2026-12-19" }), cancelledBy: "SZKOLA" },
+        { ...row({ id: 3, status: "ANULOWANA", date: "2026-12-20" }), cancelledBy: null },
+      ],
+      now,
+    );
+    expect(g.cancelled.map((r) => r.id)).toEqual([2, 3]);
+    expect(g.past.map((r) => r.id)).toEqual([1]);
+  });
+
   it("odwołana dziś, ale przed końcem, nadal pozwala wybrać inny termin", () => {
     const g = groupMyReservations([row({ id: 1, status: "ANULOWANA", date: "2026-12-15", from: "18:00", to: "20:00" })], now);
     expect(g.cancelled.map((r) => r.id)).toEqual([1]);

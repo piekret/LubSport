@@ -1,9 +1,9 @@
 // GET /api/school-blocks/cancelled?facilityId= (dyrektor) → rezerwacje odwołane przez blokady szkoły, od najnowszych.
-// Status ANULOWANA ustawia tylko POST /api/school-blocks, więc to dokładnie lista odwołań przez szkołę.
+// Mieszkaniec też może odwołać (cancelledBy = MIESZKANIEC), więc filtrujemy. Pusty cancelledBy = starsze odwołania szkoły.
 import { connection, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/session";
-import { RES } from "@/lib/status";
+import { CANCELLED_BY, RES } from "@/lib/status";
 
 export async function GET(request: NextRequest) {
   await connection();
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 
   const facilityId = request.nextUrl.searchParams.get("facilityId");
   const rows = await db.reservation.findMany({
-    where: { status: RES.ANULOWANA, ...(facilityId ? { facilityId } : {}) },
+    where: { status: RES.ANULOWANA, NOT: { cancelledBy: CANCELLED_BY.MIESZKANIEC }, ...(facilityId ? { facilityId } : {}) },
     orderBy: [{ date: "desc" }, { from: "desc" }],
     take: 50,
     include: { facility: { select: { name: true } } },

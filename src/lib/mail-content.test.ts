@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelledBySchoolMail, paidOrderMail } from "./mail-content";
+import { cancelledByResidentMail, cancelledBySchoolMail, paidOrderMail } from "./mail-content";
 
 const locks = ["Brama", "Zaplecze sanitarne"];
 
@@ -69,5 +69,27 @@ describe("cancelledBySchoolMail", () => {
     expect(m.subject).toBe("Szkoła zajęła terminy, rezerwacje odwołane");
     expect(m.html).toContain("Festyn &lt;szkolny&gt;");
     expect(m.html.match(/<li>/g)).toHaveLength(2);
+  });
+});
+
+describe("cancelledByResidentMail", () => {
+  const item = { date: "2026-12-15", from: "19:00", to: "20:00" };
+
+  it("pełny zwrot bez opłaty", () => {
+    const m = cancelledByResidentMail({ facilityName: "Orlik 2", item, price: 100, refund: 100 });
+    expect(m.subject).toBe("Odwołano: Orlik 2, wtorek, 15 grudnia, 19:00–20:00");
+    expect(m.text).toContain("Zwracamy całe 100 zł.");
+    expect(m.text).not.toContain("opłata");
+  });
+
+  it("późne odwołanie: kwota zwrotu i opłata", () => {
+    const m = cancelledByResidentMail({ facilityName: "Orlik 2", item, price: 100, refund: 59 });
+    expect(m.text).toContain("Zwracamy 59 zł z 100 zł (opłata za późne odwołanie: 41 zł).");
+    expect(m.html).toContain("59 zł");
+  });
+
+  it("escapuje nazwę obiektu w HTML", () => {
+    const m = cancelledByResidentMail({ facilityName: "<b>X</b>", item, price: 10, refund: 10 });
+    expect(m.html).not.toContain("<b>X</b>");
   });
 });
