@@ -34,33 +34,3 @@ export function parseId(raw: string): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
-
-/**
- * Rezerwacja w kształcie z kontraktu: {id, status, expiresAt, pin?, facility, date, from, to}.
- * PIN tylko dla opłaconych / zakończonych (anulowany trafia na listę revoked, nie do mieszkańca).
- * Bez `secret` obiektu.
- */
-export async function getReservationView(id: number) {
-  const r = await db.reservation.findUnique({
-    where: { id },
-    include: {
-      facility: {
-        select: { id: true, name: true, school: true, locks: { select: { id: true, name: true }, orderBy: { id: "asc" } } },
-      },
-    },
-  });
-  if (!r) return null;
-  const showPin = r.status === RES.OPLACONA || r.status === RES.ZAKONCZONA;
-  return {
-    id: r.id,
-    status: r.status,
-    expiresAt: r.expiresAt.toISOString(),
-    pin: showPin ? r.pin : null,
-    facility: r.facility,
-    date: r.date,
-    from: r.from,
-    to: r.to,
-    price: r.price,
-    userName: r.userName,
-  };
-}

@@ -1,5 +1,5 @@
 // Terminy obiektu: /obiekty/[id], np. /obiekty/orlik-husarska. Właściciel: B.
-// Ten sam układ co /platnosc/[id]: `params` czytamy w <Suspense>, a siatka jest komponentem klienckim.
+// Ten sam układ co /zamowienie/[id]: `params` czytamy w <Suspense>, a siatka jest komponentem klienckim.
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import WeekGrid from "./WeekGrid";

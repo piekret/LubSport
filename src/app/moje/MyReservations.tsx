@@ -108,12 +108,12 @@ export default function MyReservations() {
                 <p className="text-sm first-letter:uppercase">
                   {dzien(r.date)}, {r.from}–{r.to}
                 </p>
-                <Link
-                  href={r.orderId ? "/zamowienie/" + r.orderId : "/platnosc/" + r.id}
-                  className="btn btn-primary mt-4"
-                >
-                  Dokończ płatność
-                </Link>
+                {/* Nieopłacone rezerwacje powstają tylko z zamówień, więc orderId jest zawsze. */}
+                {r.orderId && (
+                  <Link href={"/zamowienie/" + r.orderId} className="btn btn-primary mt-4">
+                    Dokończ płatność
+                  </Link>
+                )}
               </section>
             ),
           )}
