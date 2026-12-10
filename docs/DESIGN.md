@@ -23,6 +23,8 @@ Kontrast wszystkich par sprawdzony (min. 4,5:1).
 
 **Typy obiektów** (strona mieszkańca): `text-turf`/`bg-turf-bg` (orlik), `text-wood`/`bg-wood-bg` (sala), `text-pool`/`bg-pool-bg` (basen). Używaj przez `facilityTheme(type)` z `src/components/FacilityPlan.tsx`.
 
+**Panel placówki** (`/dyrektor`): `board` (zieleń szkolnej tablicy, przyciski `.btn-board`), tło `bg-corridor`. Tydzień obiektu to plan lekcji: lekcje zakreskowane klasą `.hatch`, wydarzenia szkoły zamalowane na `board`, rezerwacje mieszkańców obrysowane na `warn`.
+
 ## Rysunek obiektu
 
 `<FacilityPlan type="orlik" className="h-28 w-full bg-turf-bg" />` rysuje linie boiska, parkietu albo torów basenu w kolorze typu. To jedyny ozdobny element strony mieszkańca: nagłówek karty obiektu, strony terminów i zamówienia. Nie dokładaj obok niego innych ozdób.

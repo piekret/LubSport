@@ -3,10 +3,41 @@
 
 export type FacilityType = "orlik" | "sala" | "basen";
 
-export const FACILITY_TYPES: Record<FacilityType, { label: string; plural: string; text: string; bg: string; border: string }> = {
-  orlik: { label: "Orlik", plural: "Orliki", text: "text-turf", bg: "bg-turf-bg", border: "border-turf" },
-  sala: { label: "Sala gimnastyczna", plural: "Sale", text: "text-wood", bg: "bg-wood-bg", border: "border-wood" },
-  basen: { label: "Basen", plural: "Baseny", text: "text-pool", bg: "bg-pool-bg", border: "border-pool" },
+export const FACILITY_TYPES: Record<
+  FacilityType,
+  {
+    label: string;
+    plural: string;
+    text: string;
+    bg: string;
+    border: string;
+    swatch: string;
+  }
+> = {
+  orlik: {
+    label: "Orlik",
+    plural: "Orliki",
+    text: "text-turf",
+    bg: "bg-turf-bg",
+    border: "border-turf",
+    swatch: "bg-turf",
+  },
+  sala: {
+    label: "Sala gimnastyczna",
+    plural: "Sale",
+    text: "text-wood",
+    bg: "bg-wood-bg",
+    border: "border-wood",
+    swatch: "bg-wood",
+  },
+  basen: {
+    label: "Basen",
+    plural: "Baseny",
+    text: "text-pool",
+    bg: "bg-pool-bg",
+    border: "border-pool",
+    swatch: "bg-pool",
+  },
 };
 
 export function facilityTheme(type: string) {
@@ -76,7 +107,13 @@ function Pool() {
  * Rysunek obiektu w kolorze jego typu. `className` ustala rozmiar i tło (np. "h-24 w-full bg-turf-bg").
  * Dekoracyjny: nazwa obiektu i tak jest w tekście obok.
  */
-export function FacilityPlan({ type, className = "" }: { type: string; className?: string }) {
+export function FacilityPlan({
+  type,
+  className = "",
+}: {
+  type: string;
+  className?: string;
+}) {
   const theme = facilityTheme(type);
   return (
     <svg

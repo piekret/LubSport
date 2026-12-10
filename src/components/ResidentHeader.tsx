@@ -1,17 +1,26 @@
 "use client";
-// Pasek u góry ekranów mieszkańca: nazwa aplikacji, kto jest zalogowany, zmiana roli.
+// Pasek u góry ekranów mieszkańca i dyrektora: nazwa aplikacji, kto jest zalogowany, zmiana roli.
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { useUserName } from "@/lib/use-browser-state";
 
-export default function ResidentHeader() {
+export default function ResidentHeader({
+  home = "/obiekty",
+}: {
+  home?: string;
+}) {
   const name = useUserName();
   return (
     <header className="border-b border-line bg-surface">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link href="/obiekty" className="flex items-baseline gap-2">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
+        <Link href={home} className="flex items-center gap-3">
+          <span className="grid size-9 place-items-center rounded-md border border-line-strong text-ink">
+            <Icon name="ticket" size={19} />
+          </span>
           <span className="text-[17px] font-bold tracking-tight">LubSport</span>
-          <span className="hidden text-sm text-muted sm:inline">MOSiR Lublin</span>
+          <span className="hidden text-sm text-muted sm:inline">
+            MOSiR Lublin
+          </span>
         </Link>
         <div className="ml-auto flex items-center gap-1">
           {name && (

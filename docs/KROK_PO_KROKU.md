@@ -58,6 +58,8 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/reservations/:id/pay` | rezerwacja ze statusem `OPLACONA` i PIN-em | A |
 | `POST /api/reservations/:id/abandon` | rezerwacja ze statusem `WYGASLA` | A |
 | `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}` | A |
+| `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
+| `POST /api/operator/door-check` `{lockId, pin, at?}` | `{ok, kind?, window?, reason?, reservation, validAt, lock, facility, checkedAt}`; zapis OTWARCIE/ODMOWA w dzienniku zamka, bez sekretu | D (logika: C) |
 | `POST /api/series` | seria z PIN-em trenera | A + C |
 | `POST /api/locks/:id/sync` `{events, battery}` | `{facilityId, secret, schoolBlocks, series, revoked}` | C |
 | `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
