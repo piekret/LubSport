@@ -10,6 +10,7 @@ import {
   isValidTime,
   overlaps,
   parseWeekdays,
+  validateRange,
 } from "./slots";
 
 describe("overlaps", () => {
@@ -117,6 +118,32 @@ describe("serie klubowe", () => {
     expect(st("2026-12-15", "20:00")).toBe("wolny");
     expect(st("2026-12-16", "18:00")).toBe("wolny");
     expect(st("2026-12-17", "18:00")).toBe("zajety");
+  });
+});
+
+describe("validateRange", () => {
+  const ok = { date: "2026-12-15", from: "19:00", to: "20:00" };
+  it("poprawny przedział", () => {
+    expect(validateRange(ok)).toBeNull();
+    expect(validateRange({ ...ok, from: "18:15", to: "22:00" })).toBeNull();
+  });
+  it("odrzuca złe formaty", () => {
+    expect(validateRange({ ...ok, date: "15.12.2026" })).toMatch(/data/);
+    expect(validateRange({ ...ok, from: 19 })).toMatch(/godzina/);
+  });
+  it("koniec po początku", () => {
+    expect(validateRange({ ...ok, to: "19:00" })).toMatch(/późniejsza/);
+  });
+  it("tylko pełne kwadranse (inaczej kłódka nie rozpozna PIN-u)", () => {
+    expect(validateRange({ ...ok, from: "19:10" })).toMatch(/kwadrans/);
+  });
+  it("najwyżej 4h", () => {
+    expect(validateRange({ ...ok, from: "14:00", to: "18:15" })).toMatch(/4 godziny/);
+    expect(validateRange({ ...ok, from: "14:00", to: "18:00" })).toBeNull();
+  });
+  it("w godzinach otwarcia 06:00–22:00", () => {
+    expect(validateRange({ ...ok, from: "21:00", to: "22:30" })).toMatch(/czynny/);
+    expect(validateRange({ ...ok, from: "05:00", to: "06:00" })).toMatch(/czynny/);
   });
 });
 
