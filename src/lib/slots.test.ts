@@ -3,9 +3,11 @@ import {
   addDays,
   blockAppliesOn,
   buildWeek,
+  clockOf,
   collidesWithReservations,
   collidesWithSchool,
   collidesWithSeries,
+  hasStarted,
   isValidDate,
   isValidTime,
   overlaps,
@@ -144,6 +146,20 @@ describe("validateRange", () => {
   it("w godzinach otwarcia 06:00–22:00", () => {
     expect(validateRange({ ...ok, from: "21:00", to: "22:30" })).toMatch(/czynny/);
     expect(validateRange({ ...ok, from: "05:00", to: "06:00" })).toMatch(/czynny/);
+  });
+});
+
+describe("clockOf / hasStarted", () => {
+  const now = new Date(2026, 11, 15, 19, 5); // wt 15.12 19:05
+  it("clockOf", () => {
+    expect(clockOf(now)).toEqual({ date: "2026-12-15", time: "19:05" });
+    expect(clockOf(new Date(2027, 0, 1, 6, 0))).toEqual({ date: "2027-01-01", time: "06:00" });
+  });
+  it("hasStarted: wcześniejszy dzień i już trwający slot tak, późniejszy nie", () => {
+    expect(hasStarted({ date: "2026-12-14", from: "20:00", to: "21:00" }, now)).toBe(true);
+    expect(hasStarted({ date: "2026-12-15", from: "19:00", to: "20:00" }, now)).toBe(true);
+    expect(hasStarted({ date: "2026-12-15", from: "19:15", to: "20:00" }, now)).toBe(false);
+    expect(hasStarted({ date: "2026-12-16", from: "06:00", to: "07:00" }, now)).toBe(false);
   });
 });
 

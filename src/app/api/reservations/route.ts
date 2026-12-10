@@ -1,11 +1,12 @@
 import { connection } from "next/server";
-import { toDate, toHHMM, toMin } from "@/lib/codes";
-import { db } from "@/lib/db";
+import { toMin } from "@/lib/codes";
+import { writeTransaction } from "@/lib/db";
 import { expireOverdue, expirySeconds } from "@/lib/reservations";
 import {
   collidesWithReservations,
   collidesWithSchool,
   collidesWithSeries,
+  hasStarted,
   parseWeekdays,
   validateRange,
 } from "@/lib/slots";
@@ -30,13 +31,10 @@ export async function POST(request: Request) {
   const range = { date: date as string, from: from as string, to: to as string };
 
   const now = new Date();
-  const nowHHMM = toHHMM(now.getHours() * 60 + now.getMinutes());
-  if (range.date < toDate(now) || (range.date === toDate(now) && range.from < nowHHMM)) {
-    return error("Nie można rezerwować terminu, który już minął", 400);
-  }
+  if (hasStarted(range, now)) return error("Nie można rezerwować terminu, który już minął", 400);
 
   // Sprawdzenie kolizji i zapis w jednej transakcji, żeby dwie osoby nie zajęły tego samego slotu.
-  const result = await db.$transaction(async (tx) => {
+  const result = await writeTransaction(async (tx) => {
     const facility = await tx.facility.findUnique({ where: { id: facilityId } });
     if (!facility) return error("Nie ma takiego obiektu", 404);
 

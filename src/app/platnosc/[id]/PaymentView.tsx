@@ -35,10 +35,18 @@ export default function PaymentView({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
+  const [offline, setOffline] = useState(false);
+
   const load = useCallback(async () => {
-    const res = await fetch(`/api/reservations/${id}`, { cache: "no-store" });
-    if (res.status === 404) return setNotFound(true);
-    if (res.ok) setR(await res.json());
+    try {
+      const res = await fetch(`/api/reservations/${id}`, { cache: "no-store" });
+      if (res.status === 404) return setNotFound(true);
+      if (!res.ok) throw new Error(String(res.status));
+      setR(await res.json());
+      setOffline(false);
+    } catch {
+      setOffline(true); // spróbujemy przy następnym odpytaniu
+    }
   }, [id]);
 
   // Pierwsze pobranie + odpytywanie, dopóki rezerwacja czeka na płatność.
@@ -88,7 +96,15 @@ export default function PaymentView({ id }: { id: string }) {
       </Shell>
     );
   }
-  if (!r) return <Shell><p className="text-sm text-muted">Wczytywanie rezerwacji…</p></Shell>;
+  if (!r) {
+    return (
+      <Shell>
+        <p className="text-sm text-muted" role="status">
+          {offline ? "Brak połączenia z serwerem. Próbuję ponownie…" : "Wczytywanie rezerwacji…"}
+        </p>
+      </Shell>
+    );
+  }
 
   const leftMs = new Date(r.expiresAt).getTime() - now;
   const expiredLocally = r.status === "OCZEKUJE" && leftMs <= 0;
@@ -128,6 +144,11 @@ export default function PaymentView({ id }: { id: string }) {
           <p className="mt-2 text-sm text-muted">
             Płatność jest symulowana. Kod wejścia powstaje dopiero po opłaceniu.
           </p>
+          {offline && !error && (
+            <p role="status" className="mt-3 text-sm text-warn">
+              Brak połączenia z serwerem. Próbuję ponownie…
+            </p>
+          )}
           {error && (
             <p role="alert" className="mt-3 text-sm text-danger">
               {error}

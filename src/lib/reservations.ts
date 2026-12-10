@@ -1,6 +1,6 @@
 // Logika rezerwacji na bazie. Właściciel: A.
-import { toDate, toHHMM } from "@/lib/codes";
 import { db } from "@/lib/db";
+import { clockOf } from "@/lib/slots";
 import { RES } from "@/lib/status";
 
 /** Czas na opłacenie (sekundy) z .env: 60 na demo, 900 normalnie. */
@@ -15,16 +15,18 @@ export function expirySeconds(): number {
  * - opłacone, których godzina końca minęła → ZAKONCZONA.
  */
 export async function expireOverdue(now: Date = new Date()): Promise<void> {
-  const today = toDate(now);
-  const time = toHHMM(now.getHours() * 60 + now.getMinutes());
-  await db.reservation.updateMany({
-    where: { status: RES.OCZEKUJE, expiresAt: { lt: now } },
-    data: { status: RES.WYGASLA },
-  });
-  await db.reservation.updateMany({
-    where: { status: RES.OPLACONA, OR: [{ date: { lt: today } }, { date: today, to: { lte: time } }] },
-    data: { status: RES.ZAKONCZONA },
-  });
+  const { date: today, time } = clockOf(now);
+  const overdue = { status: RES.OCZEKUJE, expiresAt: { lt: now } };
+  const finished = { status: RES.OPLACONA, OR: [{ date: { lt: today } }, { date: today, to: { lte: time } }] };
+
+  // Najpierw tani odczyt: zapis w SQLite blokuje całą bazę, a ta funkcja leci przy każdym odpytaniu
+  // (płatność co 2 s, kłódka i operator co 3 s). Piszemy tylko wtedy, gdy naprawdę jest co zmienić.
+  const [hasOverdue, hasFinished] = await Promise.all([
+    db.reservation.findFirst({ where: overdue, select: { id: true } }),
+    db.reservation.findFirst({ where: finished, select: { id: true } }),
+  ]);
+  if (hasOverdue) await db.reservation.updateMany({ where: overdue, data: { status: RES.WYGASLA } });
+  if (hasFinished) await db.reservation.updateMany({ where: finished, data: { status: RES.ZAKONCZONA } });
 }
 
 /** Id rezerwacji z adresu: liczba całkowita > 0 albo null. */

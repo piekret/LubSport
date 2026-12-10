@@ -105,6 +105,17 @@ export function buildWeek(
   return slots;
 }
 
+/** Data i godzina chwili `d` w formatach projektu ("YYYY-MM-DD", "HH:MM"), czas lokalny. */
+export function clockOf(d: Date): { date: string; time: string } {
+  return { date: toDate(d), time: toHHMM(d.getHours() * 60 + d.getMinutes()) };
+}
+
+/** Czy przedział już się zaczął (nie da się go zarezerwować). */
+export function hasStarted(range: DatedRange, now: Date): boolean {
+  const { date, time } = clockOf(now);
+  return range.date < date || (range.date === date && range.from < time);
+}
+
 /** Krok i maks. długość okna kodu: muszą się zgadzać z verifyPin w codes.ts (15 min, 4h). */
 export const RANGE_STEP = 15;
 export const MAX_RANGE_MIN = 4 * 60;
