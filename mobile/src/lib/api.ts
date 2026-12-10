@@ -101,6 +101,9 @@ export interface MyReservation {
   status: string;
   expiresAt: string;
   pin: string | null;
+  /** zł zwrócone przy odwołaniu przez mieszkańca */
+  refund: number | null;
+  cancelledAt: string | null;
 }
 
 export interface Account {
