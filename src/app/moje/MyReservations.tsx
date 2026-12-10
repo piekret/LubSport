@@ -7,6 +7,7 @@ import Bilet from "@/components/Bilet";
 import ResidentHeader from "@/components/ResidentHeader";
 import { Icon } from "@/components/ui/Icon";
 import { groupMyReservations, type MyReservation } from "@/lib/my-reservations";
+import { startOf } from "@/lib/refund";
 import { parseDate } from "@/lib/slots";
 import { useAccount } from "@/lib/use-account";
 
@@ -92,15 +93,23 @@ export default function MyReservations() {
         <Section title="Nadchodzące">
           {upcoming.map((r) =>
             r.pin ? (
-              <Bilet
-                key={r.id}
-                pin={r.pin}
-                facilityName={r.facility.name}
-                date={r.date}
-                from={r.from}
-                to={r.to}
-                locks={r.facility.locks.map((l) => l.name)}
-              />
+              <div key={r.id} className="flex flex-col gap-2">
+                <Bilet
+                  pin={r.pin}
+                  facilityName={r.facility.name}
+                  date={r.date}
+                  from={r.from}
+                  to={r.to}
+                  locks={r.facility.locks.map((l) => l.name)}
+                />
+                {/* Odwołać można tylko przed startem; ile wraca, pokazuje ekran odwołania (src/lib/refund.ts). */}
+                {r.status === "OPLACONA" && startOf(r.date, r.from) > data.now && (
+                  <Link href={`/moje/odwolaj/${r.id}`} className="btn btn-quiet self-end text-sm">
+                    <Icon name="close" size={15} />
+                    Odwołaj rezerwację
+                  </Link>
+                )}
+              </div>
             ) : (
               <section key={r.id} className="panel p-5">
                 <p className="flex items-center gap-2 text-sm font-semibold text-warn">
