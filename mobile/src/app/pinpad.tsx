@@ -7,7 +7,7 @@ import { applySync, initialLockState, lockNow, setBattery, tryPin, type LockStat
 import { useAudioPlayer } from "expo-audio";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Icon, T } from "@/components/ui";
 import { api, API_BASE, type Facility } from "@/lib/api";
@@ -229,7 +229,8 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
         {/* Pasek górny: logo (przytrzymaj = menu serwisowe) i dioda */}
         <View style={st.deviceTop}>
           <Pressable onLongPress={() => setMenu(true)} delayLongPress={1600} hitSlop={12} accessibilityLabel="LubSport. Przytrzymaj, aby otworzyć menu serwisowe">
-            <T style={[st.brand, { fontSize: 15 * sc, lineHeight: 20 * sc }]}>LubSport</T>
+            {/* Znak z napisem na ciemne tło (obudowa kłódki) */}
+            <Image source={require("../../assets/brand/logo-wordmark-dark.png")} style={{ width: 139 * sc, height: 20 * sc }} accessible={false} />
           </Pressable>
           <Animated.View
             style={[
@@ -571,7 +572,6 @@ const st = StyleSheet.create({
     shadowOffset: { width: 0, height: 16 },
   },
   deviceTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4 },
-  brand: { fontFamily: font.bold, fontSize: 15, color: "#7d858d", letterSpacing: 1 },
   led: { width: 16, height: 16, borderRadius: 8, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, borderWidth: 1, borderColor: "#00000055" },
   lcd: {
     borderRadius: 12,

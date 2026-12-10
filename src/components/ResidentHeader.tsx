@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { logout, useAccount } from "@/lib/use-account";
+import { Logo } from "@/components/Logo";
 
 export default function ResidentHeader({
   home = "/",
@@ -15,9 +16,7 @@ export default function ResidentHeader({
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
         <Link href={home} className="flex items-center gap-3" aria-label="LubSport, strona startowa">
-          <span className="grid size-9 place-items-center rounded-md border border-line-strong text-ink">
-            <Icon name="ticket" size={19} />
-          </span>
+          <Logo height={30} priority />
           <span className="text-[17px] font-bold tracking-tight">LubSport</span>
           <span className="hidden text-sm text-muted sm:inline">
             MOSiR Lublin

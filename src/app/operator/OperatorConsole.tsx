@@ -8,6 +8,7 @@ import { facilityTheme } from "@/components/FacilityPlan";
 import { BatteryIcon, Icon } from "@/components/ui/Icon";
 import { logout } from "@/lib/use-account";
 import OperatorMap from "./OperatorMap";
+import { Logo } from "@/components/Logo";
 import {
   isOnline,
   plural,
@@ -293,11 +294,8 @@ export default function OperatorConsole() {
       <header className="bg-ink text-white">
         <div className="mx-auto flex h-16 max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-md border border-white/30">
-              <Icon name="headset" size={19} />
-            </span>
-            <Link href="/" className="text-[17px] font-bold tracking-tight" aria-label="LubSport, strona startowa">
-              LubSport
+            <Link href="/" className="flex items-center" aria-label="LubSport, strona startowa">
+              <Logo variant="wordmark-dark" height={26} priority />
             </Link>
             <span
               className="hidden h-6 w-px bg-white/25 sm:block"

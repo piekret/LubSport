@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { BatteryIcon, Icon } from "@/components/ui/Icon";
 import { findPinWindow, toDate, toHHMM } from "@/lib/codes";
 import { plural } from "@/lib/operator";
+import { Logo } from "@/components/Logo";
 import {
   applySync,
   initialLockState,
@@ -683,7 +684,9 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
         }
       >
         <div className="flex items-center justify-between text-[13px] text-[#9aa1a9]">
-          <span className="font-semibold text-[#c7ccd1]">LubSport</span>
+          <span aria-label="LubSport">
+            <Logo variant="wordmark-dark" height={kiosk ? 22 : 18} />
+          </span>
           <span className="flex items-center gap-3">
             <span
               className="flex items-center gap-1"
