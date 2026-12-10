@@ -57,6 +57,11 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `GET /api/reservations/:id` | `{id, status, expiresAt, pin?, facility, date, from, to}` | A |
 | `POST /api/reservations/:id/pay` | rezerwacja ze statusem `OPLACONA` i PIN-em | A |
 | `POST /api/reservations/:id/abandon` | rezerwacja ze statusem `WYGASLA` | A |
+| `GET /api/reservations?user=Anna` | „Moje rezerwacje”: `[{id, orderId, status, date, from, to, price, pin, facility: {id, name, locks}}]`; `pin` tylko przy `OPLACONA`; bez `user` 400 | A |
+| `POST /api/orders` `{facilityId, userName, slots: [{date, from, to}]}` | `{id, expiresAt}`; sąsiednie godziny łączone w jedną rezerwację, wszystko albo nic (409) | C |
+| `GET /api/orders/:id` | `{id, status, expiresAt, userName, total, facility, items: [{id, date, from, to, price, status, pin?}]}` | C |
+| `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło | C |
+| `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA` | C |
 | `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}` | A |
 | `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
 | `POST /api/operator/door-check` `{lockId, pin, at?}` | `{ok, kind?, window?, reason?, reservation, validAt, lock, facility, checkedAt}`; zapis OTWARCIE/ODMOWA w dzienniku zamka, bez sekretu | D (logika: C) |
@@ -205,6 +210,7 @@ Każdy edytuje **tylko swoje pliki**. Gdy trzeba zmienić cudzy, najpierw pisze 
 - [ ] **B:** spójny wygląd, logo „LubSport”, widok mobilny biletu (otwórzcie na telefonie!).
 - [ ] **C:** obudowa kłódki ładnie wygląda na tablecie w pełnym ekranie (F11 / „dodaj do ekranu głównego”).
 - [x] **A:** `npm run reset-demo`, czyli skrypt, który czyści bazę i odpala seed. Przed każdą próbą demo stan jest ten sam.
+  Seed pod demo: Anna ma opłacony Orlik przy Husarskiej 19:00–20:00 w dniu `DEMO_DATE` z `.env` (puste = dziś; PIN wypisuje się w konsoli) oraz rezerwację `ANULOWANA` przez festyn szkolny w najbliższą sobotę po dniu demo, 10:00–14:00.
 - [ ] **D:** wszystkie slajdy w wersji roboczej.
 
 ### 🧊 Godzina 20: ZAMROŻENIE FUNKCJI

@@ -284,9 +284,9 @@ export default function OperatorConsole() {
             <span className="grid size-9 place-items-center rounded-md border border-white/30">
               <Icon name="headset" size={19} />
             </span>
-            <span className="text-[17px] font-bold tracking-tight">
+            <Link href="/" className="text-[17px] font-bold tracking-tight" aria-label="LubSport, strona startowa">
               LubSport
-            </span>
+            </Link>
             <span
               className="hidden h-6 w-px bg-white/25 sm:block"
               aria-hidden
@@ -333,6 +333,12 @@ export default function OperatorConsole() {
                   ? "Dane przykładowe"
                   : "Na żywo"}
             </span>
+            <Link
+              href="/"
+              className="rounded-[var(--radius-control)] px-3 py-1.5 font-medium text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              Zmień rolę
+            </Link>
           </div>
         </div>
       </header>
