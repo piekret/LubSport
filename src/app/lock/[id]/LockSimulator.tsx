@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BatteryIcon, Icon } from "@/components/ui/Icon";
 import { toDate, toHHMM } from "@/lib/codes";
+import { plural } from "@/lib/operator";
 import {
   applySync,
   initialLockState,
@@ -292,7 +293,7 @@ export default function LockSimulator({ lockId }: { lockId: string }) {
           </div>
           <div className="text-[12px] text-lcd-dim">
             {state.queue.length > 0
-              ? `${state.queue.length} ${state.queue.length === 1 ? "zdarzenie czeka" : "zdarzeń czeka"} na zasięg`
+              ? `${state.queue.length} ${plural(state.queue.length, "zdarzenie czeka", "zdarzenia czekają", "zdarzeń czeka")} na zasięg`
               : state.lastSyncAt
                 ? `Zsynchronizowano ${new Date(state.lastSyncAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`
                 : "Jeszcze nie zsynchronizowano"}
