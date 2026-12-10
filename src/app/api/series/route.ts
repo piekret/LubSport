@@ -1,7 +1,7 @@
 // Serie klubowe: stały kod cykliczny trenera na semestr (S4). Właściciel: A.
 import { randomInt } from "node:crypto";
 import { connection, type NextRequest } from "next/server";
-import { db } from "@/lib/db";
+import { db, writeTransaction } from "@/lib/db";
 import { parseSeriesInput, seriesCollidesWithSchool, seriesOverlap, uniquePin } from "@/lib/series";
 import { parseWeekdays } from "@/lib/slots";
 
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
   const input = parsed.value;
 
-  const result = await db.$transaction(async (tx) => {
+  const result = await writeTransaction(async (tx) => {
     const facility = await tx.facility.findUnique({ where: { id: input.facilityId }, select: { id: true } });
     if (!facility) return Response.json({ error: "Nie ma takiego obiektu" }, { status: 404 });
 

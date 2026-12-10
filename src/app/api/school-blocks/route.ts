@@ -1,6 +1,6 @@
 // Blokady szkoły: dyrektor zmienia plan (S3). Właściciel: A.
 import { connection, type NextRequest } from "next/server";
-import { db } from "@/lib/db";
+import { db, writeTransaction } from "@/lib/db";
 import { expireOverdue } from "@/lib/reservations";
 import { collidesWithSchool, isValidDate, isValidTime } from "@/lib/slots";
 import { ACTIVE_STATUSES, RES } from "@/lib/status";
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!isValidTime(from) || !isValidTime(to)) return error("Nieprawidłowa godzina, oczekiwano HH:MM", 400);
   if (from >= to) return error("Godzina końca musi być późniejsza niż początku", 400);
 
-  const result = await db.$transaction(async (tx) => {
+  const result = await writeTransaction(async (tx) => {
     const facility = await tx.facility.findUnique({ where: { id: facilityId }, select: { id: true } });
     if (!facility) return error("Nie ma takiego obiektu", 404);
 
