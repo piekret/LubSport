@@ -230,10 +230,10 @@ Caddy: wystarczy blok `lubsport.example.pl { encode gzip; reverse_proxy 127.0.0.
 
 Panele personelu mają logowanie e-mailem i hasłem, a ich API sprawdza rolę (401/403, sekcja 11). Zostają trzy ryzyka:
 
-1. **`DEMO_QUICK_LOGIN=1`** wpuszcza do paneli bez hasła. Tylko na czas prezentacji.
+1. **`DEMO_QUICK_LOGIN=1`** wpuszcza do paneli bez hasła (operator otwiera też symulator kłódki). Tylko na czas prezentacji.
 2. **`DEMO_PASSWORD`** puste = `lubsport-demo`, czyli hasło znane z repo. Na serwerze zawsze własne.
-3. **`/api/locks/:id/sync` oddaje sekret obiektu** każdemu (kłódka nie ma konta). To wersja demonstracyjna:
-   na serwerze nie trzymamy prawdziwych danych. Powiedz to właścicielowi wprost.
+3. **Klucz zamka jest jeden dla wszystkich zamków** (`LOCK_KEY_HASH`). Kto go wyciągnie z jednego iPada, pobierze sekret
+   każdego obiektu. W produkcji każdy zamek miałby własny klucz w bezpiecznym elemencie sprzętu.
 
 HTTPS jest wymagany: Auth.js w produkcji ustawia ciasteczka `__Secure-`, które przeglądarka przyjmuje tylko po https.
 Bez certyfikatu logowanie na stronie nie zadziała.
