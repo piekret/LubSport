@@ -58,10 +58,23 @@ Aplikacja mobilna (Expo) i pinpad iPada leżą w [mobile/](mobile/README.md) i i
 - **Prawdziwe płatności:** płatność jest udawana; w produkcji PIN liczyłby webhook bramki (np. Przelewy24 / BLIK).
 - **Fizyczny sprzęt:** kłódkę symuluje iPad albo przeglądarka.
 
+## Następne kroki
+
+Pomysły zebrane po pierwszych testach, w kolejności, w jakiej byśmy je robili:
+
+- **Zgłaszanie usterek:** przycisk „Zgłoś usterkę” na stronie obiektu i w aplikacji (data, miejsce, opis, opcjonalne zdjęcie), lista zgłoszeń w panelu operatora. Domyka scenariusz S5.
+- **Stały plan lekcji w rękach dyrektora:** dziś dyrektor dodaje i usuwa wydarzenia z datą; brakuje edycji bloków cotygodniowych. Kłódka dostanie nowy plan przy synchronizacji.
+- **Wstępna rezerwacja terminu:** dyrektor zaznacza niepotwierdzony termin (np. możliwy konkurs). Mieszkaniec widzi ostrzeżenie, a po potwierdzeniu termin staje się zwykłą blokadą szkoły.
+- **Godziny otwarcia obiektu:** dyrektor ustawia np. 8–20 albo 8–22. Kłódka i tak nie wpuści poza 6–22, więc serwer może tylko zawężać te godziny.
+- **Nowy obiekt z panelu operatora:** formularz z nazwą, szkołą, dzielnicą, typem, ceną i godzinami; serwer losuje sekret, który trafia do kłódki przy montażu.
+- **Historia rezerwacji z limitem czasu:** dziś „Minione” pokazuje ostatnie 50 rezerwacji; łatwo ograniczyć do 3 miesięcy wstecz.
+- **Kod trenera ważny kilka godzin:** rozważaliśmy PIN generowany przez trenera na 3 h. Wymaga synchronizacji kłódki przed wejściem, więc traci działanie offline; na razie zostajemy przy stałym kodzie cyklicznym.
+
 ## Znane ograniczenia
 
 - Dyrektor nie jest przypisany do szkoły: może dodać blokadę na dowolnym obiekcie i widzi PIN-y klubów z innych szkół w `GET /api/series`.
 - `npm audit` pokazuje podatności tylko w Prisma CLI (narzędzie do migracji, nie część działającej aplikacji). Nie podbijamy Prismy do 7 (inna konfiguracja SQLite).
+- Rezerwować można najwyżej 30 dni do przodu (`BOOKING_HORIZON_DAYS` w `src/lib/slots.ts`).
 - Unieważnienie PIN-u dociera do kłódki dopiero przy synchronizacji (patrz wyżej).
 - Limity prób są w pamięci jednego procesu (bez Redisa): restart serwera zeruje liczniki, a dwie instancje liczyłyby osobno.
 
