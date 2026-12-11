@@ -4,10 +4,14 @@
 // stare albo powtórzone potwierdzenie nie cofa czasu.
 import { connection } from "next/server";
 import { db } from "@/lib/db";
+import { authorizeLock } from "@/lib/lock-auth";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/sync/ack">) {
   await connection();
   const { id } = await ctx.params;
+  // Klucz zamka (Bearer) albo zalogowany operator (symulator w przeglądarce). Bez tego 401 i żadnych danych.
+  const denied = await authorizeLock(request);
+  if (denied) return denied;
 
   let body: unknown;
   try {
