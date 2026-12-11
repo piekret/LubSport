@@ -4,6 +4,7 @@
 // stare albo powtórzone potwierdzenie nie cofa czasu.
 import { connection } from "next/server";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/body";
 import { authorizeLock } from "@/lib/lock-auth";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/sync/ack">) {
@@ -13,12 +14,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/
   const denied = await authorizeLock(request);
   if (denied) return denied;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Nieprawidłowy JSON" }, { status: 400 });
-  }
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data;
   const raw = (body as { issuedAt?: unknown } | null)?.issuedAt;
   const ms = typeof raw === "string" ? Date.parse(raw) : NaN;
   // issuedAt wydaje ten sam serwer, więc czas z przyszłości to błąd albo próba oszustwa.

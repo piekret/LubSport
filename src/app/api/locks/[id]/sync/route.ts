@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { authorizeLock } from "@/lib/lock-auth";
 import { parseSyncRequest, type SyncResponse } from "@/lib/lock";
 import { RES } from "@/lib/status";
+import { readJson, tooLarge } from "@/lib/body";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/sync">) {
   const { id } = await ctx.params;
@@ -17,13 +18,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/
   const denied = await authorizeLock(request);
   if (denied) return denied;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Nieprawidłowy JSON" }, { status: 400 });
-  }
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data;
   const req = parseSyncRequest(body);
+  if (req === "za-duzo") return tooLarge();
   if (!req) return Response.json({ error: "Nieprawidłowe dane synchronizacji" }, { status: 400 });
 
   const lock = await db.lock.findUnique({ where: { id }, include: { facility: true } });

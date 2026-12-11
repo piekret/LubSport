@@ -2,13 +2,16 @@ import { connection } from "next/server";
 import { generatePin, toDate, toHHMM } from "@/lib/codes";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/session";
+import { readJson } from "@/lib/body";
 
 export async function POST(request: Request) {
   await connection();
   const who = await requireStaff(request, ["OPERATOR"]);
   if (who instanceof Response) return who;
 
-  const body: { facilityId?: unknown } | null = await request.json().catch(() => null);
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data as { facilityId?: unknown } | null;
   const facilityId = body?.facilityId;
   if (typeof facilityId !== "string" || !facilityId.trim()) {
     return Response.json({ error: "Podaj identyfikator obiektu" }, { status: 400 });
