@@ -2,6 +2,7 @@
 // Z aplikacji mobilnej: nagłówek `Authorization: Bearer <token>` zamiast userName; zamówienie trafia na konto.
 // Zamówienie z kilku terminów jednego obiektu: wspólna płatność i jeden licznik czasu.
 // Sąsiednie godziny tego samego dnia łączymy w jedną rezerwację (jeden PIN, maks. 4 h).
+// Najwyżej BOOKING_HORIZON_DAYS (30) dni do przodu, dalej → 400.
 // Wszystko albo nic: przy kolizji choćby jednego terminu nie powstaje żadna rezerwacja (409).
 import { connection } from "next/server";
 import { currentAccount } from "@/lib/session";
@@ -10,6 +11,8 @@ import { newOrderId } from "@/lib/order-view";
 import { MAX_ORDER_SLOTS, hasInternalOverlap, hoursOf, mergeSlots } from "@/lib/orders";
 import { expireOverdue, expirySeconds } from "@/lib/reservations";
 import {
+  BOOKING_HORIZON_DAYS,
+  beyondHorizon,
   collidesWithReservations,
   collidesWithSchool,
   collidesWithSeries,
@@ -71,6 +74,8 @@ export async function POST(request: Request) {
   const now = new Date();
   const started = blocks.find((b) => hasStarted(b, now));
   if (started) return error(`Termin ${label(started)} już minął`, 400);
+  const tooFar = blocks.find((b) => beyondHorizon(b, now));
+  if (tooFar) return error(`${label(tooFar)}: rezerwować można najwyżej ${BOOKING_HORIZON_DAYS} dni do przodu`, 400);
 
   const orderId = newOrderId();
   const expiresAt = new Date(now.getTime() + expirySeconds() * 1000);

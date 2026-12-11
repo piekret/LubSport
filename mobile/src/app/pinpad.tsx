@@ -5,7 +5,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { findPinWindow, isSchoolTime, toDate, toHHMM } from "@shared/codes";
 import { applySync, confirmAck, initialLockState, lockNow, setBattery, tryPin, type LockState, type SyncResponse } from "@shared/lock";
-import { useAudioPlayer } from "expo-audio";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View } from "react-native";
@@ -13,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Icon, T } from "@/components/ui";
 import { api, API_BASE, ApiError, type Facility } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
+import { useLockAudioMode, useSound } from "@/lib/sounds";
 import { color, font } from "@/lib/theme";
 
 const PIN_LENGTH = 6;
@@ -84,17 +84,11 @@ function Device({ lockId, lockKey, onChangeLock }: { lockId: string; lockKey: st
   const shake = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0)).current;
 
-  const keySound = useAudioPlayer(require("../../assets/sounds/key.wav"));
-  const okSound = useAudioPlayer(require("../../assets/sounds/ok.wav"));
-  const errSound = useAudioPlayer(require("../../assets/sounds/err.wav"));
-  const play = (p: typeof keySound) => {
-    try {
-      p.seekTo(0);
-      p.play();
-    } catch {
-      // brak dźwięku nie psuje demo
-    }
-  };
+  // Dźwięki: kilka odtwarzaczy kliknięcia na zmianę, bo przy szybkim wpisywaniu jeden nie nadążał (src/lib/sounds.ts).
+  useLockAudioMode();
+  const keySound = useSound(require("../../assets/sounds/key.wav"), 4);
+  const okSound = useSound(require("../../assets/sounds/ok.wav"));
+  const errSound = useSound(require("../../assets/sounds/err.wav"));
 
   // Stan kłódki: z pamięci iPada, zapis po każdej zmianie.
   useEffect(() => {
@@ -210,13 +204,13 @@ function Device({ lockId, lockKey, onChangeLock }: { lockId: string; lockKey: st
     setEntry("");
 
     if (result.ok) {
-      play(okSound);
+      okSound();
       show({ kind: "ok", message: "Otwarte", detail: result.detail });
       glow.setValue(1);
       Animated.timing(glow, { toValue: 0, duration: 3200, useNativeDriver: false }).start();
       return;
     }
-    play(errSound);
+    errSound();
     show({ kind: "err", message: result.message });
     Animated.sequence(
       [14, -12, 9, -6, 3, 0].map((x) => Animated.timing(shake, { toValue: x, duration: 55, useNativeDriver: true })),
@@ -237,7 +231,7 @@ function Device({ lockId, lockKey, onChangeLock }: { lockId: string; lockKey: st
   const press = (key: string) => {
     if (feedback?.kind === "ok") setFeedback(null);
     if (key === "C") {
-      play(keySound);
+      keySound();
       setEntry(inputRef.current.slice(0, -1));
       return;
     }
@@ -246,7 +240,7 @@ function Device({ lockId, lockKey, onChangeLock }: { lockId: string; lockKey: st
       return;
     }
     if (inputRef.current.length >= PIN_LENGTH) return;
-    play(keySound);
+    keySound();
     const next = inputRef.current + key;
     setEntry(next);
     if (next.length === PIN_LENGTH) setTimeout(() => submit(next), 120);

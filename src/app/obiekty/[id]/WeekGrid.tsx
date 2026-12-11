@@ -16,7 +16,7 @@ import ResidentHeader from "@/components/ResidentHeader";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { plural } from "@/lib/operator";
 import { MAX_ORDER_SLOTS, hoursOf, mergeSlots } from "@/lib/orders";
-import { hasStarted, type DatedRange } from "@/lib/slots";
+import { BOOKING_HORIZON_DAYS, beyondHorizon, hasStarted, type DatedRange } from "@/lib/slots";
 import { useAccount } from "@/lib/use-account";
 import { useCart } from "@/lib/use-browser-state";
 
@@ -33,7 +33,7 @@ type Obiekt = {
 };
 
 // Stan komórki na ekranie: to, co przyszło z API, plus „minął” i „wybrany” (w koszyku).
-type Stan = "wolny" | "wybrany" | "zajety" | "szkola" | "minal";
+type Stan = "wolny" | "wybrany" | "zajety" | "szkola" | "minal" | "zadaleko";
 
 // Wygląd stanów. Kolor zawsze razem z ikoną i tekstem (docs/DESIGN.md).
 const STANY: Record<Stan, { tekst: string; ikona: IconName; klasy: string }> = {
@@ -54,6 +54,7 @@ const STANY: Record<Stan, { tekst: string; ikona: IconName; klasy: string }> = {
     klasy: "hatch text-ink-soft ring-1 ring-inset ring-line",
   },
   minal: { tekst: "Minął", ikona: "clock", klasy: "text-muted" },
+  zadaleko: { tekst: "Za daleko", ikona: "clock", klasy: "text-muted" },
 };
 
 const DNI = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Nd"];
@@ -212,6 +213,7 @@ export default function WeekGrid({ id }: { id: string }) {
   function stanSlotu(slot: Slot): Stan {
     if (slot.state !== "wolny") return slot.state;
     if (tydzien && hasStarted(slot, tydzien.teraz)) return "minal";
+    if (tydzien && beyondHorizon(slot, tydzien.teraz)) return "zadaleko";
     return wKoszyku.has(klucz(slot)) ? "wybrany" : "wolny";
   }
 
@@ -222,7 +224,8 @@ export default function WeekGrid({ id }: { id: string }) {
         const s = poKluczu.get(klucz(k));
         return (
           s &&
-          (s.state !== "wolny" || (tydzien && hasStarted(s, tydzien.teraz)))
+          (s.state !== "wolny" ||
+            (tydzien && (hasStarted(s, tydzien.teraz) || beyondHorizon(s, tydzien.teraz))))
         );
       })
       .map(klucz),
@@ -374,8 +377,10 @@ export default function WeekGrid({ id }: { id: string }) {
                 </span>
                 <button
                   type="button"
-                  className="grid size-9 place-items-center text-ink-soft hover:text-ink"
+                  className="grid size-9 place-items-center text-ink-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:text-ink-soft"
                   onClick={() => setStart(dodajDni(start, 7))}
+                  disabled={dodajDni(start, 7) > dodajDni(naTekst(new Date()), BOOKING_HORIZON_DAYS)}
+                  title={`Rezerwacje najwyżej ${BOOKING_HORIZON_DAYS} dni do przodu`}
                   aria-label="Następny tydzień"
                 >
                   <Icon name="chevronRight" size={18} />
@@ -507,7 +512,7 @@ export default function WeekGrid({ id }: { id: string }) {
                       <span
                         className={
                           "text-[15px] font-medium tabular-nums " +
-                          (stan === "minal" ? "text-muted" : "")
+                          (stan === "minal" || stan === "zadaleko" ? "text-muted" : "")
                         }
                       >
                         {slot.from}–{slot.to}
