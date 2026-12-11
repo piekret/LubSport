@@ -1,52 +1,67 @@
 // Pinpad kłódki na iPada. Cała weryfikacja PIN-u dzieje się TUTAJ (verifyPin z src/lib/codes.ts przez
 // tryPin z src/lib/lock.ts), więc kłódka otwiera też bez zasięgu. Serwer jest potrzebny tylko do synchronizacji.
 // Menu serwisowe: przytrzymaj napis LubSport na obudowie przez 2 sekundy.
+// Synchronizacja wysyła klucz zamka (`Authorization: Bearer …`), wpisany raz przy „Montaż kłódki”.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { findPinWindow, isSchoolTime, toDate, toHHMM } from "@shared/codes";
 import { applySync, confirmAck, initialLockState, lockNow, setBattery, tryPin, type LockState, type SyncResponse } from "@shared/lock";
 import { useAudioPlayer } from "expo-audio";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Icon, T } from "@/components/ui";
-import { api, API_BASE, type Facility } from "@/lib/api";
+import { api, API_BASE, ApiError, type Facility } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
 import { color, font } from "@/lib/theme";
 
 const PIN_LENGTH = 6;
 const SYNC_EVERY_MS = 3000;
 const LOCK_KEY = "lubsport-pinpad:lock";
+// Klucz zamka (od operatora, `npm run lock:key` na serwerze). Bez niego serwer nie odda sekretu obiektu.
+const LOCK_SECRET_KEY = "lubsport-pinpad:key";
+// Klucz demo działa tylko na lokalnym serwerze deweloperskim (src/lib/lock-auth.ts).
+const DEV_LOCK_KEY = __DEV__ ? "lubsport-zamek-demo" : "";
 const stateKey = (lockId: string) => `lubsport-lock:${lockId}`;
 
 type Feedback = { kind: "ok" | "err"; message: string; detail?: string } | null;
 // unacked: plan zapisany na iPadzie, ale serwer jeszcze nie przyjął potwierdzenia (POST …/sync/ack).
-type Net = "ok" | "off" | "error" | "unacked";
+// denied: serwer odrzucił klucz zamka (401).
+type Net = "ok" | "off" | "error" | "unacked" | "denied";
 
 const DAYS = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
 
 export default function Pinpad() {
   useKeepAwake();
   const [lockId, setLockId] = useState<string | null | undefined>(undefined);
+  const [lockKey, setLockKey] = useState("");
 
   useEffect(() => {
-    AsyncStorage.getItem(LOCK_KEY).then((v) => setLockId(v));
+    AsyncStorage.multiGet([LOCK_KEY, LOCK_SECRET_KEY]).then(([[, id], [, key]]) => {
+      setLockKey(key ?? DEV_LOCK_KEY);
+      setLockId(id);
+    });
   }, []);
 
-  const choose = async (id: string | null) => {
+  const choose = async (id: string | null, key?: string) => {
+    if (key !== undefined) {
+      await AsyncStorage.setItem(LOCK_SECRET_KEY, key);
+      setLockKey(key);
+    }
     if (id) await AsyncStorage.setItem(LOCK_KEY, id);
     else await AsyncStorage.removeItem(LOCK_KEY);
     setLockId(id);
   };
 
   if (lockId === undefined) return <View style={{ flex: 1, backgroundColor: color.housingEdge }} />;
-  if (!lockId) return <LockPicker onPick={choose} />;
-  return <Device key={lockId} lockId={lockId} onChangeLock={() => choose(null)} />;
+  if (!lockId) return <LockPicker initialKey={lockKey} onPick={choose} />;
+  return <Device key={lockId} lockId={lockId} lockKey={lockKey} onChangeLock={() => choose(null)} />;
 }
 
 // ——— urządzenie ————————————————————————————————————————————————
 
-function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => void }) {
+function Device({ lockId, lockKey, onChangeLock }: { lockId: string; lockKey: string; onChangeLock: () => void }) {
+  const lockAuth = { authorization: `Bearer ${lockKey}` };
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [state, setState] = useState<LockState | null>(null);
@@ -138,6 +153,7 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
     try {
       const res = await api<SyncResponse>(`/api/locks/${lockId}/sync`, {
         body: { events: s.queue, battery: s.battery },
+        headers: lockAuth,
         timeoutMs: 4000,
       });
       const saved = await update((cur) => applySync(cur, res, sent));
@@ -146,8 +162,8 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
         setNet("unacked");
         return;
       }
-    } catch {
-      setNet("error");
+    } catch (e) {
+      setNet(e instanceof ApiError && e.status === 401 ? "denied" : "error");
       return;
     }
     // Potwierdzenie zapisu. Nieudane zostaje w ackPending i leci znowu przy następnym cyklu.
@@ -157,7 +173,7 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
       return;
     }
     try {
-      await api(`/api/locks/${lockId}/sync/ack`, { body: { issuedAt }, timeoutMs: 4000 });
+      await api(`/api/locks/${lockId}/sync/ack`, { body: { issuedAt }, headers: lockAuth, timeoutMs: 4000 });
       await update((cur) => confirmAck(cur, issuedAt));
       setNet("ok");
     } catch {
@@ -427,7 +443,9 @@ function Device({ lockId, onChangeLock }: { lockId: string; onChangeLock: () => 
               ? "Zsynchronizowano"
               : net === "unacked"
                 ? "Plan zapisany, serwer jeszcze nie potwierdził"
-                : `Brak połączenia z ${API_BASE.replace(/^https?:\/\//, "")}`}
+                : net === "denied"
+                  ? "Serwer odrzucił klucz zamka: „Zmień zamek” i wpisz klucz od operatora"
+                  : `Brak połączenia z ${API_BASE.replace(/^https?:\/\//, "")}`}
         </T>
       </View>
 
@@ -716,8 +734,10 @@ function Section({ title, lead, children }: { title: string; lead?: string; chil
 
 // ——— wybór zamka przy pierwszym uruchomieniu (montaż) ———————————————————
 
-function LockPicker({ onPick }: { onPick: (id: string) => void }) {
+function LockPicker({ initialKey, onPick }: { initialKey: string; onPick: (id: string, key: string) => void }) {
   const insets = useSafeAreaInsets();
+  const [key, setKey] = useState(initialKey);
+  const keyOk = key.trim().length > 0;
   const [list, setList] = useState<Facility[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -730,13 +750,32 @@ function LockPicker({ onPick }: { onPick: (id: string) => void }) {
   useEffect(load, [load]);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.housingEdge }} contentContainerStyle={{ padding: 32, paddingTop: insets.top + 40, gap: 16, maxWidth: 640, width: "100%", alignSelf: "center" }}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: color.housingEdge }} contentContainerStyle={{ padding: 32, paddingTop: insets.top + 40, gap: 16, maxWidth: 640, width: "100%", alignSelf: "center" }}>
       <T v="title" style={{ color: "#fff" }}>
         Montaż kłódki
       </T>
       <T v="body" style={{ color: "#aab1b8" }}>
         Wybierz, na których drzwiach wisi ten iPad. Kłódka pobierze sekret obiektu i plan lekcji, a potem działa także bez internetu.
       </T>
+      <View style={{ gap: 6 }}>
+        <T v="label" style={{ color: "#fff" }}>
+          Klucz zamka
+        </T>
+        <TextInput
+          value={key}
+          onChangeText={setKey}
+          placeholder="Klucz od operatora MOSiR"
+          placeholderTextColor="#6b737b"
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+          accessibilityLabel="Klucz zamka"
+          style={st.keyInput}
+        />
+        <T v="small" style={{ color: "#8a929a" }}>
+          Bez klucza serwer nie wyda kłódce sekretu obiektu. Wpisujesz go raz, iPad go zapamięta.
+        </T>
+      </View>
       {error && (
         <View style={{ gap: 10 }}>
           <T v="body" style={{ color: "#ff8a7a" }}>
@@ -752,7 +791,14 @@ function LockPicker({ onPick }: { onPick: (id: string) => void }) {
           </T>
           <View style={st.wrap}>
             {f.locks.map((l) => (
-              <Pressable key={l.id} onPress={() => onPick(l.id)} style={({ pressed }) => [st.pick, pressed && { backgroundColor: color.key }]} accessibilityRole="button">
+              <Pressable
+                key={l.id}
+                onPress={() => onPick(l.id, key.trim())}
+                disabled={!keyOk}
+                style={({ pressed }) => [st.pick, !keyOk && { opacity: 0.4 }, pressed && { backgroundColor: color.key }]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !keyOk }}
+              >
                 <Icon name="lock-closed-outline" size={18} tint="#c9cdd2" />
                 <T v="label" style={{ color: "#fff" }}>
                   {l.name}
@@ -844,6 +890,17 @@ const st = StyleSheet.create({
   section: { backgroundColor: color.surface, borderRadius: 12, borderWidth: 1, borderColor: color.line, padding: 18, gap: 4 },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" },
+  keyInput: {
+    minHeight: 52,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#3b4046",
+    backgroundColor: color.housing,
+    color: "#fff",
+    fontFamily: font.mono,
+    fontSize: 17,
+  },
   pick: {
     flexDirection: "row",
     alignItems: "center",

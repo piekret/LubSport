@@ -32,7 +32,10 @@ export const setAuthToken = (t: string | null) => {
   authToken = t;
 };
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {},
+): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 8000);
   let res: Response;
@@ -42,6 +45,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       headers: {
         ...(init.body ? { "content-type": "application/json" } : {}),
         ...(authToken ? { authorization: `Bearer ${authToken}` } : {}),
+        ...init.headers,
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
       signal: ctrl.signal,

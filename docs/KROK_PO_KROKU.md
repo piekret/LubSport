@@ -62,8 +62,8 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}`; odwołanym z `accountId` mail „Szkoła zajęła termin, rezerwacja odwołana” (błąd maila nie cofa blokady) | A |
 | `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
 | `POST /api/series` | seria z PIN-em trenera | A + C |
-| `POST /api/locks/:id/sync` `{events, battery}` (zdarzenie: `{id, type, detail, at}`) | `{facilityId, facilityName, lockName, secret, battery, schoolBlocks, series, revoked, issuedAt}`; ustawia `lastSeenAt` (kontakt), **nie** `lastSyncAt`; zdarzenie z `id`, które zamek już przysłał, jest pomijane (ponowienie nie dubluje logu ani alertu) | C + A |
-| `POST /api/locks/:id/sync/ack` `{issuedAt}` | `{id, lastSyncAt}`; zamek wysyła po zapisaniu danych z sync. `lastSyncAt = issuedAt`, tylko w przód (stare i powtórzone ack nie cofają czasu); 404 nieznany zamek, 400 zła data | A |
+| `POST /api/locks/:id/sync` `{events, battery}` (zdarzenie: `{id, type, detail, at}`); **nagłówek `Authorization: Bearer <klucz zamka>`** albo zalogowany operator (symulator) | 401 bez klucza / zły klucz (bez żadnych danych); `{facilityId, facilityName, lockName, secret, battery, schoolBlocks, series, revoked, issuedAt}`; ustawia `lastSeenAt` (kontakt), **nie** `lastSyncAt`; zdarzenie z `id`, które zamek już przysłał, jest pomijane (ponowienie nie dubluje logu ani alertu) | C + A |
+| `POST /api/locks/:id/sync/ack` `{issuedAt}`; ten sam nagłówek co sync | 401 bez klucza; `{id, lastSyncAt}`; zamek wysyła po zapisaniu danych z sync. `lastSyncAt = issuedAt`, tylko w przód (stare i powtórzone ack nie cofają czasu); 404 nieznany zamek, 400 zła data | A |
 | `GET /api/facilities/:id/locks` | `{planChangedAt, locks: [{id, name, lastSyncAt}]}`; konto DYREKTOR; bez sekretu | A |
 | `GET /api/operator/overview` | obiekty, zamki, baterie, bieżące rezerwacje | D |
 | `GET /api/operator/alerts` | nierozwiązane alerty | D |
@@ -341,4 +341,4 @@ npm run reset-demo     # czyści bazę + seed (przed każdą próbą demo)
 npm run db:studio      # podgląd bazy w przeglądarce
 npm test               # vitest run
 ```
-IP laptopa: Windows `ipconfig` (pole „Adres IPv4”), Mac `ipconfig getifaddr en0`. Na tablecie: `http://<IP>:3000/lock/orlik-husarska-brama`.
+IP laptopa: Windows `ipconfig` (pole „Adres IPv4”), Mac `ipconfig getifaddr en0`. Na tablecie: `http://<IP>:3000/lock/orlik-husarska-brama` (zaloguj się jako operator: symulator synchronizuje się na jego sesji, bez klucza zamka).
