@@ -55,7 +55,15 @@ Albo **trener (S4)**, menu → „Wtorek 18:30 (klub)” → stały PIN klubu ot
 ## Pytania, których się spodziewamy
 
 - **„6 cyfr da się zgadnąć?”** Po 5 błędach blokada na 5 min i alert. Kłódka akceptuje kilkaset okien na dobę, więc jeden strzał to ok. 0,05% szansy, a po 5 próbach koniec.
-- **„A jak ktoś wyciągnie sekret z kłódki?”** Sekret jest per obiekt, wymieniamy go przy synchronizacji. W produkcji siedzi w bezpiecznym elemencie zamka (jak w zamkach TTLock), a transmisja idzie po AES.
+- **„A jak ktoś wyciągnie sekret z kłódki?”** Sekret jest osobny dla każdego obiektu, więc otworzy najwyżej drzwi tego obiektu.
+  W produkcji: siedzi w bezpiecznym elemencie zamka (jak w zamkach TTLock), transmisja jest szyfrowana (AES), a po wycieku sekret
+  się wymienia i stare PIN-y przestają działać. W demo: sekret dostaje tylko zamek, który przy synchronizacji poda swój klucz
+  (`Authorization: Bearer`), i tylko po HTTPS. Bez klucza serwer odpowiada 401 i nie zwraca żadnych danych.
+- **„Czy da się włamać przez API?”** Sekretów obiektów nie zwraca żadne API dla mieszkańca, dyrektora ani operatora, tylko
+  synchronizacja zamka z jego kluczem (serwer trzyma sam skrót klucza i porównuje go w stałym czasie). Panele sprawdzają rolę
+  na serwerze. Zgadywanie haseł blokują limity po IP i adresie (5 błędów z jednego miejsca, 20 z IP, 30 na konto w 10 min),
+  zamówienia mają limit 10 żądań z IP i najwyżej 2 nieopłacone naraz, żeby nikt nie zajął skryptem całego tygodnia.
+  Za duże żądania (ponad 100 KB) dostają 413. Znane ograniczenie: dyrektor nie jest przypisany do swojej szkoły.
 - **„Jak unieważnić kod offline?”** Świadomy kompromis: zwrot trafia na listę unieważnień, którą kłódka dostaje przy najbliższej synchronizacji.
 - **„Płatności?”** Mock. W produkcji Przelewy24 / BLIK; PIN generuje się w webhooku po potwierdzeniu płatności.
 - **„Dane osobowe?”** Mieszkaniec podaje tylko e-mail. Hasła hashowane (scrypt), sesje trzymamy jako skrót tokenu.
