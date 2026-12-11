@@ -16,6 +16,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:staff": "tsx prisma/seed-staff.ts",
+    "lock:key": "node -e \"const c=require('node:crypto');const k=c.randomBytes(18).toString('base64url');console.log('Klucz zamka (wpisz w pinpadzie):',k);console.log('LOCK_KEY_HASH='+c.createHash('sha256').update(k).digest('hex'))\"",
     "db:studio": "prisma studio",
     "reset-demo": "prisma migrate reset --force",
     "postinstall": "prisma generate"

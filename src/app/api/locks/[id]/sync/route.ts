@@ -3,22 +3,26 @@
 // plan szkoły, kody cykliczne i listę unieważnionych PIN-ów, oraz `issuedAt`: czas odczytu planu z bazy.
 // Ten endpoint ustawia tylko `lastSeenAt` (kontakt z serwerem). `lastSyncAt` ustawia dopiero
 // POST /api/locks/:id/sync/ack, gdy zamek zapisze te dane u siebie.
-// To JEDYNE miejsce, które zwraca Facility.secret (AGENTS.md, zasada 9).
+// To JEDYNE miejsce, które zwraca Facility.secret (AGENTS.md, zasada 9), dlatego wymaga klucza zamka
+// (src/lib/lock-auth.ts): nagłówek `Authorization: Bearer <klucz>` albo zalogowany operator.
 import { processEvents } from "@/lib/alerts";
 import { db } from "@/lib/db";
+import { authorizeLock } from "@/lib/lock-auth";
 import { parseSyncRequest, type SyncResponse } from "@/lib/lock";
 import { RES } from "@/lib/status";
+import { readJson, tooLarge } from "@/lib/body";
 
 export async function POST(request: Request, ctx: RouteContext<"/api/locks/[id]/sync">) {
   const { id } = await ctx.params;
+  // Klucz zamka (Bearer) albo zalogowany operator (symulator w przeglądarce). Bez tego 401 i żadnych danych.
+  const denied = await authorizeLock(request);
+  if (denied) return denied;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Nieprawidłowy JSON" }, { status: 400 });
-  }
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data;
   const req = parseSyncRequest(body);
+  if (req === "za-duzo") return tooLarge();
   if (!req) return Response.json({ error: "Nieprawidłowe dane synchronizacji" }, { status: 400 });
 
   const lock = await db.lock.findUnique({ where: { id }, include: { facility: true } });

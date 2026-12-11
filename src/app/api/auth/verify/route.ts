@@ -3,12 +3,18 @@ import { connection } from "next/server";
 import { CODE_MESSAGES, checkCode, normalizeEmail } from "@/lib/account";
 import { createSession, publicAccount, sha256 } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/body";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- pola sprawdzamy niżej, jedno po drugim
+type Body = Record<string, any> | null;
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
 export async function POST(request: Request) {
   await connection();
-  const body = await request.json().catch(() => null);
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data as Body;
   const email = normalizeEmail(body?.email);
   const code = typeof body?.code === "string" ? body.code.replace(/\D/g, "") : "";
   if (!email || code.length !== 6) return error("Wpisz 6-cyfrowy kod z maila", 400);

@@ -7,6 +7,7 @@ import { cancellationRecipients, reservationsHitByBlock } from "@/lib/school-blo
 import { isValidDate, isValidTime } from "@/lib/slots";
 import { ACTIVE_STATUSES, CANCELLED_BY, RES } from "@/lib/status";
 import { requireStaff } from "@/lib/session";
+import { readJson } from "@/lib/body";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
@@ -43,7 +44,9 @@ export async function POST(request: Request) {
   if (who instanceof Response) return who;
   await expireOverdue();
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return error("Nieprawidłowe dane", 400);
   const { facilityId, date, from, to } = body;
   const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "Blokada szkoły";

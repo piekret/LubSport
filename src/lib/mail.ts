@@ -1,5 +1,6 @@
 // Wysyłka maili przez Resend (https://resend.com, zwykłe HTTP, bez dodatkowych bibliotek). Tylko serwer.
-// Bez RESEND_API_KEY w .env mail nie wychodzi: treść ląduje w konsoli `npm run dev` (wygodne lokalnie i na demo bez sieci).
+// Bez RESEND_API_KEY w .env mail nie wychodzi: lokalnie treść ląduje w konsoli `npm run dev`,
+// w produkcji tylko temat i zamaskowany adres (mailLogLine).
 
 export type Mail = {
   to: string;
@@ -39,10 +40,27 @@ export function layout(body: string): string {
 </div>`;
 }
 
+/** „anna@lubsport.test” → „a***@lubsport.test”: w logu widać, do kogo poszło, ale nie cały adres. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at < 1) return "***";
+  return `${email[0]}***${email.slice(at)}`;
+}
+
+/**
+ * Wpis w logu zamiast wysłania maila (brak RESEND_API_KEY). W produkcji tylko temat i zamaskowany adres:
+ * treść zawiera PIN-y i kody logowania, a logi serwera czyta więcej osób niż skrzynkę mieszkańca.
+ * Pełna treść tylko lokalnie, żeby dało się przepisać kod z konsoli `npm run dev`.
+ */
+export function mailLogLine(mail: Mail, env: NodeJS.ProcessEnv = process.env): string {
+  if (env.NODE_ENV === "production") return `[mail] RESEND_API_KEY nieustawiony. Do: ${maskEmail(mail.to)} | ${mail.subject}`;
+  return `[mail] RESEND_API_KEY nieustawiony. Do: ${mail.to} | ${mail.subject}\n${mail.text}`;
+}
+
 export async function sendMail(mail: Mail): Promise<void> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
-    console.log(`[mail] RESEND_API_KEY nieustawiony. Do: ${mail.to} | ${mail.subject}\n${mail.text}`);
+    console.log(mailLogLine(mail));
     return;
   }
   const res = await fetch(RESEND_URL, {

@@ -10,11 +10,20 @@ export { hashPassword, verifyPassword } from "./password";
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/** Sesja aplikacji jest ważna 30 dni od logowania, potem trzeba zalogować się ponownie. */
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+
 /** Nowa sesja: token wraca do aplikacji, w bazie zostaje tylko jego skrót. */
-export async function createSession(accountId: number): Promise<string> {
+export async function createSession(accountId: number, now = new Date()): Promise<string> {
   const token = randomBytes(32).toString("base64url");
-  await db.session.create({ data: { id: sha256(token), accountId } });
+  await db.session.create({ data: { id: sha256(token), accountId, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) } });
   return token;
+}
+
+/** Czy sesja wygasła. Stare sesje bez expiresAt liczymy od createdAt. */
+export function sessionExpired(session: { createdAt: Date; expiresAt: Date | null }, now = new Date()): boolean {
+  const expiresAt = session.expiresAt ?? new Date(session.createdAt.getTime() + SESSION_TTL_MS);
+  return expiresAt <= now;
 }
 
 /** Konto z nagłówka `Authorization: Bearer <token>`; null, gdy brak lub nieważny. */
@@ -24,6 +33,11 @@ export async function accountFromRequest(request: Request) {
   if (!token) return null;
   const session = await db.session.findUnique({ where: { id: sha256(token) }, include: { account: true } });
   if (!session || !session.account.verifiedAt) return null;
+  if (sessionExpired(session)) {
+    // Sprzątanie: wygasły token i tak już nic nie otworzy.
+    await db.session.delete({ where: { id: session.id } }).catch(() => {});
+    return null;
+  }
   return session.account;
 }
 

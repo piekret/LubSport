@@ -6,12 +6,16 @@ import { writeTransaction } from "@/lib/db";
 import { notifyPaidOrder } from "@/lib/notify";
 import { getOrderView, parseOrderId } from "@/lib/order-view";
 import { expireOverdue } from "@/lib/reservations";
+import { clientIp, ordersIpLimiter, tooManyAttempts } from "@/lib/rate-limit";
 import { RES } from "@/lib/status";
 
 class Conflict extends Error {}
 
-export async function POST(_request: Request, ctx: RouteContext<"/api/orders/[id]/pay">) {
+export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/pay">) {
   await connection();
+  // Najwyżej 10 żądań z jednego IP w 10 min (osobny licznik od składania zamówień).
+  const limit = ordersIpLimiter.take(`pay:${clientIp(request)}`);
+  if (!limit.ok) return tooManyAttempts(limit.retryAfterSec);
   await expireOverdue();
 
   const id = parseOrderId((await ctx.params).id);

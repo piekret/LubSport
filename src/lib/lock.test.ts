@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generatePin } from "./codes";
 import {
   LOCKOUT_MS,
+  MAX_SYNC_EVENTS,
   applySync,
   confirmAck,
   initialLockState,
@@ -116,5 +117,8 @@ describe("lock", () => {
     expect(parseSyncRequest({ events: [{ type: "HACK", detail: "", at: "2026-12-15T10:00:00Z" }], battery: 10 })).toBeNull();
     expect(parseSyncRequest({ events: [], battery: 150 })).toEqual({ events: [], battery: 100 });
     expect(parseSyncRequest({ events: [], battery: null })).toEqual({ events: [], battery: null });
+    const ev = { id: "e", type: "OTWARCIE", detail: "", at: "2026-12-15T10:00:00Z" };
+    expect(parseSyncRequest({ events: Array(MAX_SYNC_EVENTS).fill(ev), battery: 10 })).not.toBe("za-duzo");
+    expect(parseSyncRequest({ events: Array(MAX_SYNC_EVENTS + 1).fill(ev), battery: 10 })).toBe("za-duzo");
   });
 });

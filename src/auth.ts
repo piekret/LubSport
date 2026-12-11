@@ -15,7 +15,7 @@ import { normalizeEmail } from "@/lib/account";
 import { verifyPassword } from "@/lib/password";
 import { db } from "@/lib/db";
 import { emailVerificationRequired } from "@/lib/mail";
-import { authLimiter } from "@/lib/rate-limit";
+import { clientIp, loginLimit } from "@/lib/rate-limit";
 import { demoAccountFor, displayName, isRole, ROLE, type Role } from "@/lib/roles";
 
 declare module "next-auth" {
@@ -59,22 +59,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Credentials({
       id: "haslo",
       credentials: { email: {}, password: {} },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const email = normalizeEmail(credentials?.email);
         const password = typeof credentials?.password === "string" ? credentials.password : "";
         if (!email || !password) return null;
-        // Ten sam limit co POST /api/auth/login: 5 nieudanych prób na adres w 10 min, potem odmowa.
-        const key = `login:${email}`;
-        if (!authLimiter.check(key).ok) return null;
+        // Te same limity co POST /api/auth/login (IP + adres, sam adres, samo IP), potem odmowa.
+        const ip = clientIp(request);
+        if (!loginLimit.check(ip, email).ok) return null;
         let account = await db.account.findUnique({ where: { email } });
         if (!account || !(await verifyPassword(password, account.passwordHash))) {
-          authLimiter.hit(key);
+          loginLimit.fail(ip, email);
           return null;
         }
         if (!account.verifiedAt) {
           // Konto czeka na kod z maila. Bez potwierdzania maili (src/lib/mail.ts) potwierdzamy je tutaj.
           if (emailVerificationRequired()) {
-            authLimiter.hit(key);
+            loginLimit.fail(ip, email);
             return null;
           }
           account = await db.account.update({ where: { id: account.id }, data: { verifiedAt: new Date() } });

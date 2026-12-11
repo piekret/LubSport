@@ -5,6 +5,7 @@ import { db, writeTransaction } from "@/lib/db";
 import { parseSeriesInput, seriesCollidesWithSchool, seriesOverlap, uniquePin } from "@/lib/series";
 import { parseWeekdays } from "@/lib/slots";
 import { requireStaff } from "@/lib/session";
+import { readJson } from "@/lib/body";
 
 type SeriesRow = Awaited<ReturnType<typeof db.series.findFirstOrThrow>> & { facility: { name: string } };
 
@@ -47,7 +48,9 @@ export async function POST(request: Request) {
   await connection();
   const who = await requireStaff(request, ["OPERATOR"]);
   if (who instanceof Response) return who;
-  const parsed = parseSeriesInput(await request.json().catch(() => null));
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const parsed = parseSeriesInput(read.data);
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
   const input = parsed.value;
 
