@@ -4,10 +4,14 @@ import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { getOrderView, parseOrderId } from "@/lib/order-view";
 import { expireOverdue } from "@/lib/reservations";
+import { clientIp, ordersIpLimiter, tooManyAttempts } from "@/lib/rate-limit";
 import { RES } from "@/lib/status";
 
-export async function POST(_request: Request, ctx: RouteContext<"/api/orders/[id]/abandon">) {
+export async function POST(request: Request, ctx: RouteContext<"/api/orders/[id]/abandon">) {
   await connection();
+  // Najwyżej 10 żądań z jednego IP w 10 min (osobny licznik od składania zamówień).
+  const limit = ordersIpLimiter.take(`abandon:${clientIp(request)}`);
+  if (!limit.ok) return tooManyAttempts(limit.retryAfterSec);
   await expireOverdue();
 
   const id = parseOrderId((await ctx.params).id);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTH_LIMIT, AUTH_WINDOW_MS, createRateLimiter, tooManyAttempts } from "./rate-limit";
+import { AUTH_LIMIT, clientIp, AUTH_WINDOW_MS, createRateLimiter, tooManyAttempts } from "./rate-limit";
 
 const MIN = 60_000;
 
@@ -50,5 +50,19 @@ describe("tooManyAttempts", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("61");
     expect(await res.json()).toEqual({ error: "Za dużo prób. Spróbuj ponownie za 2 min." });
+  });
+});
+
+describe("clientIp", () => {
+  const req = (headers: Record<string, string>) => new Request("http://localhost/", { headers });
+  const env = (trust?: string) => ({ TRUST_PROXY: trust }) as unknown as NodeJS.ProcessEnv;
+
+  it("bez TRUST_PROXY ignoruje nagłówki: wszyscy dzielą jeden licznik", () => {
+    expect(clientIp(req({ "x-real-ip": "1.2.3.4", "x-forwarded-for": "5.6.7.8" }), env())).toBe("wspolny");
+  });
+  it("z TRUST_PROXY=1: najpierw X-Real-IP, potem pierwszy adres z X-Forwarded-For", () => {
+    expect(clientIp(req({ "x-real-ip": "1.2.3.4", "x-forwarded-for": "5.6.7.8" }), env("1"))).toBe("1.2.3.4");
+    expect(clientIp(req({ "x-forwarded-for": "5.6.7.8, 10.0.0.1" }), env("1"))).toBe("5.6.7.8");
+    expect(clientIp(req({}), env("1"))).toBe("nieznany");
   });
 });

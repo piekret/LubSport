@@ -20,6 +20,12 @@ import {
   type DatedRange,
 } from "@/lib/slots";
 import { ACTIVE_STATUSES, RES } from "@/lib/status";
+import { pendingOrdersLimit, rememberOrder } from "@/lib/order-limits";
+import { clientIp, ordersIpLimiter, tooManyAttempts } from "@/lib/rate-limit";
+import { readJson } from "@/lib/body";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- pola sprawdzamy niżej, jedno po drugim
+type Body = Record<string, any> | null;
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
@@ -28,9 +34,15 @@ const label = (r: DatedRange) =>
 
 export async function POST(request: Request) {
   await connection();
+  // Najwyżej 10 prób złożenia zamówienia z jednego IP w 10 min.
+  const ip = clientIp(request);
+  const limit = ordersIpLimiter.take(`create:${ip}`);
+  if (!limit.ok) return tooManyAttempts(limit.retryAfterSec);
   await expireOverdue();
 
-  const body = await request.json().catch(() => null);
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data as Body;
   if (!body || typeof body !== "object") return error("Nieprawidłowe dane", 400);
   const { facilityId, slots } = body as Record<string, unknown>;
   // Konto z aplikacji (Bearer) albo ze strony (ciasteczko Auth.js, plan B). Bez logowania: imię z formularza.
@@ -39,6 +51,9 @@ export async function POST(request: Request) {
   const userName = account ? account.email : typeof body.userName === "string" ? body.userName.trim() : "";
   if (typeof facilityId !== "string" || !facilityId) return error("Brak obiektu", 400);
   if (!userName) return error("Podaj imię", 400);
+  // Najwyżej 2 nieopłacone zamówienia naraz z jednego IP i na jedno konto.
+  const pending = await pendingOrdersLimit(ip, account?.id ?? null);
+  if (pending) return pending;
   if (!Array.isArray(slots) || slots.length === 0) return error("Wybierz co najmniej jeden termin", 400);
   if (slots.length > MAX_ORDER_SLOTS) return error(`W jednym zamówieniu można wybrać najwyżej ${MAX_ORDER_SLOTS} godzin`, 400);
 
@@ -97,5 +112,6 @@ export async function POST(request: Request) {
   });
 
   if (result instanceof Response) return result;
+  rememberOrder(ip, result);
   return Response.json({ id: result, expiresAt: expiresAt.toISOString() }, { status: 201 });
 }

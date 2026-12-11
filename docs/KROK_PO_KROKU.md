@@ -49,15 +49,18 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 
 ### 1.3 Endpointy (kontrakt, nie zmieniamy bez uzgodnienia)
 
+Wszystkie trasy przyjmujące JSON odrzucają ciało większe niż ~100 KB: **413** `{error: "Za duże żądanie"}` (`src/lib/body.ts`).
+Sync zamka przyjmuje najwyżej 500 zdarzeń naraz, więcej → 413.
+
 | Metoda i adres | Zwraca | Autor |
 |---|---|---|
 | `GET /api/facilities` | lista obiektów | A |
 | `GET /api/facilities/:id/week?start=2026-12-14` | sloty tygodnia: `{date, from, to, state: "szkola"\|"wolny"\|"zajety"}` | A |
 | ~~`GET /api/reservations?user=Anna`~~ | **usunięte**: zwracało PIN-y każdemu, kto zgadł imię. `/moje` czyta teraz `GET /api/me` (konto z logowania) | B |
-| `POST /api/orders` `{facilityId, userName, slots: [{date, from, to}]}` | `{id, expiresAt}`; sąsiednie godziny łączone w jedną rezerwację, wszystko albo nic (409) | C |
+| `POST /api/orders` `{facilityId, userName, slots: [{date, from, to}]}` | `{id, expiresAt}`; sąsiednie godziny łączone w jedną rezerwację, wszystko albo nic (409); 429 + `Retry-After` po 10 próbach z IP w 10 min albo przy 2 nieopłaconych zamówieniach z tego IP / konta | C |
 | `GET /api/orders/:id` | `{id, status, expiresAt, userName, total, facility, items: [{id, date, from, to, price, status, pin?}]}` | C |
-| `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło. Rezerwacje z `accountId`: po odpowiedzi mail z PIN-ami, godzinami i zamkami (błąd maila nie psuje płatności) | C (mail: A) |
-| `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA` | C |
+| `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło. Rezerwacje z `accountId`: po odpowiedzi mail z PIN-ami, godzinami i zamkami (błąd maila nie psuje płatności); 429 po 10 żądaniach z IP w 10 min | C (mail: A) |
+| `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA`; 429 po 10 żądaniach z IP w 10 min | C |
 | `GET /api/school-blocks?facilityId=` | blokady obiektu (cotygodniowe i jednorazowe); konto DYREKTOR, OPERATOR albo TRENER | A |
 | `POST /api/school-blocks` `{facilityId, date, from, to, reason}` | `{block, cancelled: Reservation[]}`; odwołanym z `accountId` mail „Szkoła zajęła termin, rezerwacja odwołana” (błąd maila nie cofa blokady) | A |
 | `DELETE /api/school-blocks/:id` (tylko jednorazowe, od dziś) | `{id}`; 409 dla planu lekcji i minionych | A |
@@ -72,9 +75,9 @@ Statusy trzymamy jako `String`, bo SQLite w Prisma nie lubi enumów. Godziny jak
 | `POST /api/operator/simulate-error` `{facilityId}` | `{pin}`: kod na godziny lekcji, tylko do demo | D |
 | `GET /api/series?club=…` | seria trenera (PIN, dni, godziny, ważność) | A |
 | `GET /api/facilities` (dodane pola) | każdy obiekt ma też `district`, `lat`, `lng` (mapa w aplikacji mobilnej) | C |
-| `POST /api/auth/register` `{email, password}` | 201 `{email, needsVerification: true}`, mail z 6-cyfrowym kodem; 409, gdy konto już potwierdzone; 502, gdy mail nie wyszedł. **Bez potwierdzania maili** (`EMAIL_VERIFICATION=off` albo brak `RESEND_API_KEY`): 201 `{email, needsVerification: false, token, account}`, konto aktywne od razu, a `login` potwierdza stare niepotwierdzone konto | C |
+| `POST /api/auth/register` `{email, password}` | 201 `{email, needsVerification: true}`, mail z 6-cyfrowym kodem; 409, gdy konto już potwierdzone; 502, gdy mail nie wyszedł. **Bez potwierdzania maili** (`EMAIL_VERIFICATION=off` albo brak `RESEND_API_KEY`): 201 `{email, needsVerification: false, token, account}`, konto aktywne od razu, a `login` potwierdza stare niepotwierdzone konto; 429 po 5 próbach na adres albo 10 z IP w 10 min | C |
 | `POST /api/auth/verify` `{email, code}` | `{token, account: {id, email, role, clubName}}`; 400 zły kod (max 5 prób, kod ważny 15 min) | C |
-| `POST /api/auth/login` `{email, password}` | `{token, account: {id, email, role, clubName}}`; 401 złe dane; 403 `{needsVerification: true}` i nowy kod, gdy konto niepotwierdzone | C |
+| `POST /api/auth/login` `{email, password}` | `{token, account: {id, email, role, clubName}}`; 401 złe dane; 403 `{needsVerification: true}` i nowy kod, gdy konto niepotwierdzone; 429 + `Retry-After` po 5 nieudanych próbach z IP na adres, 30 na adres albo 20 z IP w 10 min | C |
 | `POST /api/auth/resend` `{email}` | 200 zawsze (nie zdradza, czy konto istnieje); 429 przez 30 s po poprzednim | C |
 | `POST /api/auth/logout` (nagłówek `Authorization: Bearer <token>`) | `{ok: true}`, sesja usunięta | C |
 | `GET /api/me` (Bearer albo ciasteczko sesji strony) | `{account: {id, email, role, clubName}, reservations: [{id, orderId, facility: {id, name, type, district, locks}, date, from, to, price, status, expiresAt, pin?, refund, cancelledAt, cancelledBy}]}`; 401 bez sesji | C, B |

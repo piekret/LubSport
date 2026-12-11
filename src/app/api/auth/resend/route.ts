@@ -4,12 +4,18 @@ import { connection } from "next/server";
 import { CODE_TTL_MS, normalizeEmail } from "@/lib/account";
 import { issueVerifyCode } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/body";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- pola sprawdzamy niżej, jedno po drugim
+type Body = Record<string, any> | null;
 
 const COOLDOWN_MS = 30_000;
 
 export async function POST(request: Request) {
   await connection();
-  const body = await request.json().catch(() => null);
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const body = read.data as Body;
   const email = normalizeEmail(body?.email);
   if (!email) return Response.json({ error: "Podaj poprawny adres e-mail" }, { status: 400 });
 

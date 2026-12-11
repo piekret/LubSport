@@ -172,11 +172,18 @@ export function confirmAck(state: LockState, issuedAt: string): LockState {
   return state.ackPending === issuedAt ? { ...state, ackPending: null } : state;
 }
 
-/** Walidacja ciała żądania sync po stronie serwera. Zwraca null, gdy dane są niepoprawne. */
-export function parseSyncRequest(body: unknown): SyncRequest | null {
+/** Najwięcej zdarzeń w jednym sync. Kłódka bez zasięgu przez tydzień ma ich kilkadziesiąt. */
+export const MAX_SYNC_EVENTS = 500;
+
+/**
+ * Walidacja ciała żądania sync po stronie serwera. Zwraca null, gdy dane są niepoprawne,
+ * i "za-duzo", gdy zdarzeń jest więcej niż MAX_SYNC_EVENTS (trasa odpowiada wtedy 413).
+ */
+export function parseSyncRequest(body: unknown): SyncRequest | null | "za-duzo" {
   if (typeof body !== "object" || body === null) return null;
   const { events, battery } = body as Record<string, unknown>;
   if (!Array.isArray(events)) return null;
+  if (events.length > MAX_SYNC_EVENTS) return "za-duzo";
   if (battery !== null && battery !== undefined && (typeof battery !== "number" || !Number.isFinite(battery))) return null;
 
   const parsed: LockEvent[] = [];
