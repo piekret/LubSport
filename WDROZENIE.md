@@ -77,6 +77,7 @@ DEMO_DATE=                  # puste = dziś (seed)
 # Logowanie na stronie (Auth.js), patrz sekcja 11
 AUTH_SECRET=                # ← wygeneruj: openssl rand -base64 33  (zmiana = wylogowanie wszystkich)
 AUTH_TRUST_HOST=true        # aplikacja stoi za nginx/Caddy
+TRUST_PROXY=1               # limity prób po IP z X-Real-IP (tylko za nginx, sekcja 6)
 DEMO_PASSWORD=              # ← wpisuje właściciel; hasło kont dyrektor@/operator@/trener@/anna@lubsport.test
 DEMO_QUICK_LOGIN=           # 1 tylko na czas prezentacji; puste = brak przycisków logowania bez hasła
 
@@ -181,10 +182,12 @@ Zrób to **tak jak dla innych stron** na serwerze. Przykład dla nginx (wymaga `
 ```nginx
 # /etc/nginx/sites-available/lubsport  →  ln -s do sites-enabled
 limit_req_zone $binary_remote_addr zone=lubsport_auth:1m rate=5r/m;
+limit_req_zone $binary_remote_addr zone=lubsport_orders:1m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=lubsport_locks:1m rate=60r/m;   # zamek synchronizuje się co 3 s
 
 server {
     server_name lubsport.example.pl;          # domena z kroku 1
-    client_max_body_size 1m;
+    client_max_body_size 100k;                # aplikacja i tak odrzuca większe ciała JSON (413)
 
     gzip on;
     gzip_types text/plain text/css application/json application/javascript image/svg+xml;
@@ -209,6 +212,19 @@ server {
         include /etc/nginx/proxy_params;
     }
 
+    # Zamówienia blokują terminy na 15 min: ogranicz, żeby skrypt nie zajął całego tygodnia.
+    location /api/orders {
+        limit_req zone=lubsport_orders burst=10 nodelay;
+        proxy_pass http://127.0.0.1:3100;
+        include /etc/nginx/proxy_params;
+    }
+
+    location /api/locks/ {
+        limit_req zone=lubsport_locks burst=20 nodelay;
+        proxy_pass http://127.0.0.1:3100;
+        include /etc/nginx/proxy_params;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3100;
         include /etc/nginx/proxy_params;      # Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto
@@ -218,6 +234,17 @@ server {
     listen 80;
 }
 ```
+
+`/etc/nginx/proxy_params` ustawia m.in. `proxy_set_header X-Real-IP $remote_addr;` i
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Jeśli serwer nie ma tego pliku, wpisz te linie w każdy `location`.
+Aplikacja ufa tym nagłówkom tylko przy **`TRUST_PROXY=1`** w `.env` (wtedy limity logowania i zamówień liczą się na adres IP klienta).
+Bez tej zmiennej wszyscy dzielą jeden licznik, bo nagłówek mógłby podrobić każdy. Ustaw ją tylko, gdy port aplikacji
+słucha na `127.0.0.1` i ruch idzie wyłącznie przez nginx.
+
+**Za Cloudflare** `$remote_addr` to adres serwera Cloudflare, nie klienta: wszyscy wyglądaliby jak kilka adresów.
+Wtedy w bloku `http` dodaj moduł real_ip z zakresami Cloudflare (https://www.cloudflare.com/ips/):
+`set_real_ip_from 173.245.48.0/20;` (…każdy zakres…) i `real_ip_header CF-Connecting-IP;`.
+Nginx podmieni wtedy `$remote_addr` na prawdziwy adres i zarówno `limit_req`, jak i `X-Real-IP` zaczną działać.
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx     # reload, nie restart: inne strony nie zauważą
