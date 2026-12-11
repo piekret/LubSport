@@ -1,6 +1,6 @@
 // Limity zamówień: 10 żądań z IP w 10 min (składanie, płatność, porzucenie) i najwyżej 2 nieopłacone zamówienia
 // naraz z jednego IP albo na jedno konto. Baza w pamięci, limitery prawdziwe.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = { orderId: string; accountId: number | null; status: string; expiresAt: Date };
 const rows: Row[] = [];
@@ -63,6 +63,8 @@ const onOrder = (fn: OrderAction, ip: string) =>
   } as never);
 
 beforeEach(() => {
+  // „Dziś” = pon 7.01.2030, żeby terminy 8.01.2030 mieściły się w 30 dniach do przodu.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2030, 0, 7, 7, 0) });
   vi.stubEnv("TRUST_PROXY", "1");
   resetRateLimits();
   forgetOrders();
@@ -70,6 +72,8 @@ beforeEach(() => {
   account = null;
   hour = 8;
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("POST /api/orders", () => {
   it("11. próba z jednego IP w 10 min → 429 z Retry-After, inne IP działa", async () => {
@@ -102,6 +106,16 @@ describe("POST /api/orders", () => {
     expect((await order("1.1.1.1")).status).toBe(201);
     expect((await order("2.2.2.2")).status).toBe(201);
     expect((await order("3.3.3.3")).status).toBe(429);
+  });
+
+  it("termin dalej niż 30 dni do przodu → 400, nic nie powstaje", async () => {
+    const far = { facilityId: "orlik", userName: "Ola", slots: [{ date: "2030-02-07", from: "10:00", to: "11:00" }] };
+    const res = await order("1.1.1.1", far);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/najwyżej 30 dni do przodu/);
+    expect(rows).toHaveLength(0);
+    const ok = { ...far, slots: [{ date: "2030-02-06", from: "10:00", to: "11:00" }] };
+    expect((await order("1.1.1.1", ok)).status).toBe(201);
   });
 });
 

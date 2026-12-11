@@ -8,6 +8,7 @@ import {
   collidesWithSchool,
   collidesWithSeries,
   hasStarted,
+  beyondHorizon,
   isValidDate,
   isValidTime,
   overlaps,
@@ -160,6 +161,11 @@ describe("clockOf / hasStarted", () => {
     expect(hasStarted({ date: "2026-12-15", from: "19:00", to: "20:00" }, now)).toBe(true);
     expect(hasStarted({ date: "2026-12-15", from: "19:15", to: "20:00" }, now)).toBe(false);
     expect(hasStarted({ date: "2026-12-16", from: "06:00", to: "07:00" }, now)).toBe(false);
+  });
+  it("beyondHorizon: 30 dni od dziś można, 31. dnia już nie (także przez koniec roku)", () => {
+    expect(beyondHorizon({ date: "2027-01-14", from: "21:00", to: "22:00" }, now)).toBe(false);
+    expect(beyondHorizon({ date: "2027-01-15", from: "06:00", to: "07:00" }, now)).toBe(true);
+    expect(beyondHorizon({ date: "2026-12-15", from: "20:00", to: "21:00" }, now)).toBe(false);
   });
 });
 
