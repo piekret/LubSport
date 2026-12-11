@@ -79,7 +79,16 @@ AUTH_SECRET=                # ← wygeneruj: openssl rand -base64 33  (zmiana = 
 AUTH_TRUST_HOST=true        # aplikacja stoi za nginx/Caddy
 DEMO_PASSWORD=              # ← wpisuje właściciel; hasło kont dyrektor@/operator@/trener@/anna@lubsport.test
 DEMO_QUICK_LOGIN=           # 1 tylko na czas prezentacji; puste = brak przycisków logowania bez hasła
+
+# Klucz zamków: skrót SHA-256 klucza, który wpisuje się w pinpadzie. Wygeneruj: npm run lock:key
+LOCK_KEY_HASH=              # ← bez niego w produkcji synchronizacja zamków zwraca 503
 ```
+
+**Klucz zamka.** `POST /api/locks/:id/sync` oddaje sekret obiektu, z którego da się policzyć każdy PIN, więc wymaga
+nagłówka `Authorization: Bearer <klucz zamka>`. `npm run lock:key` losuje klucz i wypisuje dwie linie: sam klucz
+(właściciel wpisuje go na iPadzie w „Montaż kłódki”, nie wklejaj go nigdzie indziej) i `LOCK_KEY_HASH=…` do `.env`.
+Serwer trzyma tylko skrót. Symulator w przeglądarce (`/lock/[id]`) nie zna klucza: działa po zalogowaniu operatora MOSiR.
+Lokalnie bez `LOCK_KEY_HASH` działa klucz demo `lubsport-zamek-demo` (tylko poza `NODE_ENV=production`).
 
 **Maile a zakładanie kont.** Kod potwierdzający dociera tylko z `RESEND_API_KEY` i `MAIL_FROM` z domeny zweryfikowanej w Resend.
 Z samym `onboarding@resend.dev` Resend wysyła wyłącznie na adres właściciela konta Resend, więc nikt inny nie dokończy rejestracji.

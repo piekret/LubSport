@@ -48,7 +48,7 @@ Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Mieszkaniec A
 1. Połącz laptop i tablet z tą samą siecią Wi-Fi lub hotspotem.
 2. Na laptopie zakończ poprzedni serwer przez `Ctrl+C` i uruchom `npm run dev:lan`.
 3. Odczytaj adres IPv4 laptopa. Na Windows użyj `ipconfig` i sprawdź aktywną kartę Wi-Fi. Na macOS lub Linuksie możesz go odczytać z ustawień aktywnego połączenia. Możesz też użyć adresu wyświetlonego jako `Network` w terminalu Next.js, jeśli należy do tej samej sieci co tablet.
-4. Na tablecie otwórz `http://<IP-laptopa>:3000/lock/orlik-husarska-brama`, np. `http://192.168.1.23:3000/lock/orlik-husarska-brama`. Poczekaj na synchronizację zamka przed przełączeniem „Zasięg” na OFF.
+4. Na tablecie zaloguj się jako operator („Szybkie logowanie” → Operator MOSiR), potem otwórz `http://<IP-laptopa>:3000/lock/orlik-husarska-brama`, np. `http://192.168.1.23:3000/lock/orlik-husarska-brama`. Poczekaj na synchronizację zamka przed przełączeniem „Zasięg” na OFF.
 5. W „Sterowanie demo” kliknij **„Włącz tryb tabletu”**: pełny ekran, duża klawiatura, a sterowanie (zasięg, bateria, zegar) chowa się pod przyciskiem „Sterowanie” w rogu. Adres z `?tablet` na końcu (np. `…/lock/orlik-husarska-brama?tablet`) otwiera od razu ten widok. Na iPadzie można go dodać do ekranu początkowego, wtedy otwiera się bez paska przeglądarki.
 6. Przez `http://` przeglądarka nie daje stronie blokady wygaszania ekranu, więc kłódka puszcza w tle niewidoczne, wyciszone wideo. Na wszelki wypadek ustaw w tablecie wygaszanie ekranu na „Nigdy”.
 
