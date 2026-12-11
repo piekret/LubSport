@@ -3,7 +3,67 @@
 Rezerwacja szkolnych obiektów sportowych po lekcjach z wejściem na 6-cyfrowy PIN, który kłódka sprawdza **bez internetu**.
 Projekt na hackathon „Sport po dzwonku” (MOSiR Lublin × Techni Schools).
 
-> README jest do uzupełnienia o opis problemu i decyzje projektowe (właściciel D). Plan prac jest w [docs/KROK_PO_KROKU.md](docs/KROK_PO_KROKU.md).
+## Problem
+
+Szkolne Orliki, sale gimnastyczne i baseny w Lublinie po lekcjach stoją puste. Szkoła jest właścicielem obiektu, MOSiR operatorem po godzinach,
+ale nikt nie ma czasu wydawać kluczy i pilnować rezerwacji. Pilotaż to 5 obiektów (basen, 2 Orliki, 2 sale), cel gminy: +50% wykorzystania popołudni.
+
+## Rozwiązanie
+
+Mieszkaniec rezerwuje obiekt w aplikacji, płaci w telefonie i dostaje 6-cyfrowy PIN. Kłódka sama sprawdza ten PIN, nawet bez internetu, bo zna wspólny
+sekret z serwerem i liczy ten sam kod z godziny rezerwacji. W godzinach lekcji kłódka odrzuca każdy kod oprócz serwisowego, a operator MOSiR widzi alerty
+(zgadywanie kodu, słaba bateria) i wydaje 15-minutowy kod serwisowy.
+
+Scenariusze z wyzwania: S1 rezerwacja → płatność → PIN, S2 porzucona płatność, S3 szkoła zmienia plan, S4 kod trenera, S6 zgadywanie kodu, S7 bateria i kod serwisowy.
+Pełny kontekst: [docs/SUMMARY.md](docs/SUMMARY.md), koncepcja ze schematami: [docs/PLAN.md](docs/PLAN.md), kontrakt API: [docs/KROK_PO_KROKU.md](docs/KROK_PO_KROKU.md).
+
+## Architektura
+
+```
+ aplikacja mieszkańca (iPhone)   strona: /obiekty /moje   panele: /dyrektor /operator /trener
+            \                          |                          /
+             ▼                         ▼                         ▼
+        ┌────────────── Next.js: strony + API (src/app/api) ──────────────┐
+        │ rezerwacje i sloty │ udawana płatność │ wygasanie „leniwe”      │
+        │ src/lib/codes.ts: generatePin │ zdarzenia → alerty             │
+        │ Prisma 6 + SQLite                                               │
+        └──────────────────────────────────────────────────────────────────┘
+                   ▲  zdarzenia, bateria          │ sekret, plan szkoły,
+                   │  (gdy jest zasięg)           ▼ kody klubów, revoked
+        ┌──────────────────────────────────────────────────────────────────┐
+        │ kłódka: pinpad na iPadzie (mobile/) albo symulator /lock/[id]    │
+        │ ten sam src/lib/codes.ts: verifyPin, działa offline              │
+        └──────────────────────────────────────────────────────────────────┘
+```
+
+Aplikacja mobilna (Expo) i pinpad iPada leżą w [mobile/](mobile/README.md) i importują logikę kodów z `src/lib/`.
+
+## Decyzje projektowe
+
+| Decyzja | Dlaczego |
+|---|---|
+| **PIN = 6 cyfr z HMAC-SHA256** (`secret`, `obiekt\|data\|od\|do\|typ`), liczony offline | Kłódka na Orliku często nie ma zasięgu. Nic do niej nie wysyłamy: sprawdza wszystkie okna czasowe obejmujące „teraz” i porównuje wynik. Tak działają kody czasowe zamków typu TTLock, a logikę da się w całości przetestować. |
+| **Bezpiecznik dyrektora w zamku i na serwerze** | Serwer nie pozwala zarezerwować godzin szkoły, a `verifyPin` w kłódce i tak odrzuca w tym czasie każdy kod poza serwisowym. Błąd serwera albo stary PIN nie otworzy sali w trakcie lekcji. |
+| **PIN dopiero po płatności** | Nieopłacona rezerwacja (`OCZEKUJE`) nie ma kodu, więc po wygaśnięciu (S2) nie ma czego unieważniać. |
+| **Wygasanie „leniwe” bez crona** | `expireOverdue()` na początku endpointów rezerwacji i slotów. Jeden proces, brak workerów i `setInterval`, a stan jest zawsze aktualny przy odczycie. |
+| **Jeden projekt Next.js + SQLite** | Strony i API w jednym repo i jednym procesie, baza w jednym pliku bez serwera. Najmniej rzeczy do postawienia w 24 h i na małym VPS. |
+| **`@noble/hashes` zamiast `crypto.subtle`** | Ten sam `codes.ts` działa w Node, w przeglądarce i w React Native. `crypto.subtle` nie istnieje na tablecie otwartym przez `http://192.168…`. |
+| **Unieważnianie przez listę `revoked`** | Odwołany opłacony PIN trafia na listę, którą kłódka dostaje przy najbliższej synchronizacji. Świadomy kompromis: offline unieważnienie nie jest natychmiastowe. |
+| **Potwierdzenie synchronizacji (ack)** | `POST /api/locks/:id/sync` tylko oddaje plan, a `…/sync/ack` zapisuje `lastSyncAt` dopiero, gdy zamek zapisał go u siebie. Dyrektor widzi prawdziwą datę ostatniej synchronizacji, a nie samą próbę kontaktu. |
+
+## Świadome cięcia
+
+- **S5** (szkoda wykryta po fakcie), **S8** i **S9** (oświetlenie, domofon): poza zakresem 24 h.
+- **Raport dla gminy** (wykorzystanie obiektów): tylko pomysł na dalszy rozwój.
+- **Prawdziwe płatności:** płatność jest udawana; w produkcji PIN liczyłby webhook bramki (np. Przelewy24 / BLIK).
+- **Fizyczny sprzęt:** kłódkę symuluje iPad albo przeglądarka.
+
+## Znane ograniczenia
+
+- Dyrektor nie jest przypisany do szkoły: może dodać blokadę na dowolnym obiekcie i widzi PIN-y klubów z innych szkół w `GET /api/series`.
+- `npm audit` pokazuje podatności tylko w Prisma CLI (narzędzie do migracji, nie część działającej aplikacji). Nie podbijamy Prismy do 7 (inna konfiguracja SQLite).
+- Unieważnienie PIN-u dociera do kłódki dopiero przy synchronizacji (patrz wyżej).
+- Limity prób są w pamięci jednego procesu (bez Redisa): restart serwera zeruje liczniki, a dwie instancje liczyłyby osobno.
 
 ## Pierwsze uruchomienie
 
