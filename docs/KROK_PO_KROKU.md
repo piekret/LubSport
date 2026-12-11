@@ -57,7 +57,7 @@ Sync zamka przyjmuje najwyżej 500 zdarzeń naraz, więcej → 413.
 | `GET /api/facilities` | lista obiektów | A |
 | `GET /api/facilities/:id/week?start=2026-12-14` | sloty tygodnia: `{date, from, to, state: "szkola"\|"wolny"\|"zajety"}` | A |
 | ~~`GET /api/reservations?user=Anna`~~ | **usunięte**: zwracało PIN-y każdemu, kto zgadł imię. `/moje` czyta teraz `GET /api/me` (konto z logowania) | B |
-| `POST /api/orders` `{facilityId, userName, slots: [{date, from, to}]}` | `{id, expiresAt}`; sąsiednie godziny łączone w jedną rezerwację, wszystko albo nic (409); 429 + `Retry-After` po 10 próbach z IP w 10 min albo przy 2 nieopłaconych zamówieniach z tego IP / konta | C |
+| `POST /api/orders` `{facilityId, userName, slots: [{date, from, to}]}` | `{id, expiresAt}`; sąsiednie godziny łączone w jedną rezerwację, wszystko albo nic (409); termin dalej niż 30 dni od dziś → 400; 429 + `Retry-After` po 10 próbach z IP w 10 min albo przy 2 nieopłaconych zamówieniach z tego IP / konta | C |
 | `GET /api/orders/:id` | `{id, status, expiresAt, userName, total, facility, items: [{id, date, from, to, price, status, pin?}]}` | C |
 | `POST /api/orders/:id/pay` | zamówienie z PIN-ami przy każdej pozycji; 409, gdy wygasło. Rezerwacje z `accountId`: po odpowiedzi mail z PIN-ami, godzinami i zamkami (błąd maila nie psuje płatności); 429 po 10 żądaniach z IP w 10 min | C (mail: A) |
 | `POST /api/orders/:id/abandon` | zamówienie, pozycje `OCZEKUJE` → `WYGASLA`; 429 po 10 żądaniach z IP w 10 min | C |

@@ -116,6 +116,14 @@ export function hasStarted(range: DatedRange, now: Date): boolean {
   return range.date < date || (range.date === date && range.from < time);
 }
 
+/** Najdalej na tyle dni do przodu (licząc od dziś) można zarezerwować obiekt. */
+export const BOOKING_HORIZON_DAYS = 30;
+
+/** Czy przedział jest dalej niż BOOKING_HORIZON_DAYS dni od dziś. */
+export function beyondHorizon(range: DatedRange, now: Date): boolean {
+  return range.date > addDays(clockOf(now).date, BOOKING_HORIZON_DAYS);
+}
+
 /** Krok i maks. długość okna kodu: muszą się zgadzać z verifyPin w codes.ts (15 min, 4h). */
 export const RANGE_STEP = 15;
 export const MAX_RANGE_MIN = 4 * 60;
